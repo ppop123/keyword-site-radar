@@ -1,0 +1,10 @@
+<s:sitemapindex xmlns:s="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <s:sitemap><s:loc>{root}/urls.xml</s:loc></s:sitemap>
+  <s:sitemap><s:loc>{root}/packed.bin</s:loc></s:sitemap>
+  <s:sitemap><s:loc>{root}/pages.txt</s:loc></s:sitemap>
+  <s:sitemap><s:loc>{root}/missing.xml</s:loc></s:sitemap>
+  <s:sitemap><s:loc>{root}/broken.xml</s:loc></s:sitemap>
+  <s:sitemap><s:loc>{root}/broken-gzip.bin</s:loc></s:sitemap>
+  <s:sitemap><s:loc>{root}/index.xml</s:loc></s:sitemap>
+  <s:sitemap><s:loc>file:///ignored.xml</s:loc></s:sitemap>
+</s:sitemapindex>

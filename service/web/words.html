@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>找词 · 数据管理</title>
+  <link rel="stylesheet" href="app.css">
+  <link rel="stylesheet" href="words.css">
+  <script defer src="pairing.js"></script>
+  <script defer src="words.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <strong>数据管理</strong>
+    <nav class="main-nav" aria-label="主导航">
+      <a href="/app/">外链</a><a href="/app/words" aria-current="page">找词</a><a href="/app/#/status">数据来源与状态</a>
+    </nav>
+    <button id="refresh">刷新</button>
+  </header>
+  <main>
+    <header class="module-header">
+      <h1>找词</h1>
+      <div class="tabs" id="quick">
+        <button data-key="all">全部</button><button data-key="today">今日新增</button>
+        <button data-key="favorite">收藏</button><button data-key="ignored">已忽略</button>
+        <button data-key="archive" title="此前见过、本次未采到">历史</button>
+      </div>
+      <span id="time"></span>
+    </header>
+    <section id="filters">
+      <input type="search" id="q" placeholder="搜索关键词、标签或需求说明" aria-label="搜索关键词">
+      <select id="dir" aria-label="方向"><option value="">全部方向</option></select>
+      <select id="group" aria-label="榜单"><option value="">全部榜单</option></select>
+      <select id="type" aria-label="类型"><option value="">全部类型</option></select>
+      <select id="trend" aria-label="走势"><option value="">全部走势</option></select>
+      <select id="verdict" aria-label="判断"><option value="">全部判断</option></select>
+      <button id="reset">重置</button>
+    </section>
+    <div id="message" role="status"></div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>序号</th><th>关键词</th><th>需求说明</th><th>方向与标签</th>
+          <th><button data-sort="gpts">热度÷GPTs</button></th>
+          <th title="与上次采到该词相比"><button data-sort="growth">增长</button></th>
+          <th>操作</th>
+        </tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <footer><span id="total"></span><button id="prev">上一页</button><select id="page" aria-label="页码"></select><button id="next">下一页</button></footer>
+  </main>
+</body>
+</html>

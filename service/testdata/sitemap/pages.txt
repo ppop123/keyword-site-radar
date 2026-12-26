@@ -1,0 +1,4 @@
+https://example.com/text/one
+
+http://example.com/text/two
+ftp://example.com/ignored

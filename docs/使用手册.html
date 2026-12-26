@@ -1,0 +1,341 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>新词新站点点通 · 使用手册 · 0.3.0</title><style>
+:root{--ink:#162744;--blue:#194bc1;--mute:#475c77;--line:#d8e0ef;--sea:#006962}
+*{box-sizing:border-box}html{color:var(--ink);background:#edf1f7;font:15.5px/1.64 "PingFang SC","Microsoft Yahei",sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
+body{margin:0}a{color:var(--blue);text-underline-offset:.21em}a:hover{color:#007871}a:focus-visible{outline:3px solid #e69736;outline-offset:3px}
+.film{margin:0 0 19px;padding:12px 14px;background:#f1f5fc;border-radius:8px;color:var(--blue)}summary{cursor:pointer;font-weight:620}video{display:block;width:100%;aspect-ratio:1280/940;margin:10px 0;object-fit:contain;background:#102647}
+.sheet{max-width:860px;background:white;margin:24px auto;padding:40px 48px 28px;box-shadow:0 4px 24px #102c5110;border-radius:10px;display:flex;flex-direction:column;overflow-wrap:anywhere}
+header,footer{display:flex;align-items:center;justify-content:space-between;font-size:13px;line-height:1.35;font-weight:600;color:var(--mute)}
+header{border-bottom:1px solid var(--line);padding-bottom:13px;margin-bottom:22px}
+header b{color:var(--blue);background:#edf3ff;padding:4px 8px;border-radius:5px;display:inline-block;margin-right:10px;font:bold 13px Menlo,monospace}
+header strong{color:var(--blue);font-weight:600}header a,footer a{text-decoration:none}
+footer{border-top:1px solid var(--line);padding-top:12px;margin-top:22px;font-size:12px}
+footer b{font-family:Menlo,monospace;color:var(--blue);margin-left:18px}
+h1,h2,p,figure,pre{margin:0}h1{font-size:32px;font-weight:700;line-height:1.28;letter-spacing:-.018em}
+h2{font-size:18px;letter-spacing:0;line-height:1.45;margin-top:18px;margin-bottom:7px;color:var(--blue);font-weight:650}
+h1+p.lead{font-size:16.5px;color:var(--mute);margin:10px 0 19px}
+p{margin:8px 0}b,strong{font-weight:620}code,pre{font: .91em/1.6 Menlo,Consolas,monospace;color:#143c80}
+code{background:#f1f5fb;border-radius:3px;padding:1px 3px}pre{display:block;background:#f1f5fc;padding:11px 15px;border-radius:6px;white-space:pre-wrap;word-break:break-all}
+pre.csv{font-size:12px;line-height:1.63;padding:9px 12px}
+figure{margin:8px auto 12px;max-width:100%}figure a{display:block;border:1px solid var(--line);overflow:hidden;border-radius:9px;cursor:zoom-in;box-shadow:0 2px 7px #12346a08}
+figure img{width:100%;display:block}figcaption,.minor{font-size:13px;color:var(--mute);line-height:1.52}
+figcaption{margin-top:6px}figcaption:before{content:"";width:14px;display:inline-block;margin:0 6px 4px 0;border-top:2px solid #3370de}
+.twins,.cmd,nav{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0 25px;align-items:start}
+.twins>div>:first-child,.body>:first-child{margin-top:0}.twins>div>:last-child,.body>:last-child{margin-bottom:0}
+.twins{margin:13px 0}.terminal{grid-template-columns:.86fr 1.14fr;align-items:center;margin-bottom:18px}
+.terminal pre{background:#162e50;color:#f5f9ff;line-height:1.9;padding:16px 18px}
+.tip{margin:17px 0 8px;line-height:1.65;background:#edf8f6;color:#174942;padding:12px 16px;border-left:3px solid #13877b;border-radius:0 6px 6px 0}
+.tip b{color:var(--sea)}.tip.warning{background:#fff6e9;color:#744211;border-color:#d28223}.warning b{color:#8a4500}
+nav{padding:0;margin-bottom:19px}nav a{padding:8px 0;color:var(--ink);text-decoration:none;font-size:15px;font-weight:540;display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--line)}
+nav b{color:var(--blue);font:600 13px Menlo,monospace}
+.paths>div{padding:12px 16px;border-radius:8px;background:#f3f7ff}.paths a{text-decoration:none}.paths p{margin-bottom:0}.hero{max-width:630px}#contents h1{font-size:39px}.hot img,.backs img,.ah img,.tr img{object-fit:cover;object-position:top}
+.hot img{aspect-ratio:364/340}.backs img{aspect-ratio:364/230}.ah img,.tr img{aspect-ratio:438/280}
+.import{grid-template-columns:.84fr 1.16fr}.follow{grid-template-columns:1.08fr .92fr}
+.rows p{display:grid;grid-template-columns:165px 1fr;padding:10px 0;border-top:1px solid var(--line);gap:10px;margin:0}
+.rows p:last-child{border-bottom:1px solid var(--line)}.cmd{background:#f1f5fc;border-radius:6px;padding:10px 14px;gap:4px 18px}.cmd p{font-size:14px;display:flex;justify-content:space-between;align-items:baseline;gap:4px;margin:0}
+.cmd code{padding:0}#help .errors p{padding:9px 0}#help .body{font-size:14.5px}
+@media screen and (max-width:700px){
+ html{font-size:16px}body{background:white}.sheet{margin:0;padding:28px 19px 19px;border-radius:0;box-shadow:none}
+ h1,#contents h1{font-size:27px}h2{font-size:19px}header,footer{font-size:12px}header{gap:8px}
+ .twins,nav,.cmd,.rows p{grid-template-columns:1fr}.twins{gap:18px}.rows p{gap:4px}.cmd p{flex-wrap:wrap}
+ nav{display:flex;flex-direction:column;align-items:stretch;gap:0}
+ figure{max-width:430px}.hero{max-width:100%}pre{overflow-x:auto;white-space:pre;font-size:13px}footer b{margin-left:6px}
+}
+@page{size:A4;margin:0}
+@media print{
+ html{font-size:15px;line-height:1.59;background:white}.sheet{width:210mm;max-width:none;margin:0;padding:11mm 13mm 9mm;box-shadow:none;border-radius:0;min-height:296.6mm;break-after:page}
+ .sheet:last-child{break-after:auto}.screen{display:none}header{margin-bottom:19px}footer{margin-top:auto}
+ .body{padding-bottom:18px}.hero{max-width:586px}
+ #words .body>h2{margin-top:10px}#words .body p{margin:6px 0}#words figure{margin-bottom:8px}
+ #words .tip,#import .tip,#links .tip{margin-top:10px}
+ .follow{grid-template-columns:1.15fr .85fr}#track .follow h2{margin-top:8px}#track .follow p{margin:6px 0}
+ #track .follow figure{max-width:280px}#track .tip{margin-top:10px}
+ #import .import{grid-template-columns:.79fr 1.21fr}#import .body>h2{margin-top:10px}
+ #compare .compare{grid-template-columns:1.08fr .92fr}#compare .compare figure{max-width:220px}
+ #compare .compare>div+div figure{max-width:188px}#compare .compare p{margin:6px 0}
+ #compare .tip{margin-top:10px}
+ #compare .compare figcaption{display:none}
+ #verify .body,#backtrack .body,#stripeflow .body{line-height:1.52}
+ #verify p,#backtrack p,#stripeflow p{margin:6px 0}
+ #verify h2,#backtrack h2,#stripeflow h2{margin-top:12px}
+ #browse figure{max-width:328px}#browse .body{line-height:1.57}
+ #start .twins figure{max-width:306px}
+ #contents .hero{max-width:640px}
+ nav{grid-auto-flow:column;grid-template-rows:repeat(8,auto)}
+ #install .pair figure{max-width:306px}#links .body>h2{margin-top:11px}
+ 
+ figure a{box-shadow:none}h1+p.lead{margin-bottom:16px}figure,.tip,pre{break-inside:avoid}
+}
+</style></head><body>
+<section class="sheet" id="contents">
+<header><span><b>01</b><strong>找词与找站使用手册</strong></span><span>本机源码版　/　0.3.0</span></header>
+<h1>新词新站点点通</h1><p class="lead">在 Chrome 侧栏，输入一个词，找出哪些网站在解决这个问题。也可以先挑一个站，查用户搜了什么、点进哪一页。</p>
+<div class="body">
+<details class="screen film"><summary>播放找词和找站演示　·　预置数据，中文字幕</summary><video controls preload="none" playsinline poster="images/library.png" src="找词找站演示.mp4" aria-label="从一个生图关键词到 Stripe 站和托管站"></video><a href="找词找站演示.mp4">单独打开视频</a></details>
+<div class="twins paths"><div><h2><a href="#browse">先找词 →</a></h2>
+<p>还没想好搜什么？从榜单挑词。已经有词？<a href="#verify">看看怎么用它找站。</a></p></div>
+<div><h2><a href="#stripeflow">从一个站出发 →</a></h2>
+<p>在 Stripe 站看到一家 AI 工具。去哪看它靠什么词吸引用户？<a href="#backtrack">托管小站又该怎么查？</a></p></div></div>
+<figure class="hero"><a href="images/library.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 找词网页版中搜索 pdf to jpeg，查看词的方向、热度与操作"><img src="images/library.png" alt="找词网页版中搜索 pdf to jpeg，查看词的方向、热度与操作"></a><figcaption>先用预置数据试试。侧栏打开「Sem → 找词」，搜 pdf to jpeg。点「网页版」可在大屏挑词。</figcaption></figure>
+<h2>按你要做的事查找</h2>
+<nav aria-label="目录"><a href="#install"><b>02</b>安装与配对</a><a href="#browse"><b>03</b>从榜单里挑一批词</a><a href="#words"><b>04</b>找词、收藏和查域名</a><a href="#verify"><b>05</b>从搜索词找到用户要的功能</a><a href="#sites"><b>06</b>从两张站点表里挑站</a><a href="#stripeflow"><b>07</b>从 Stripe 站查到产品和搜索词</a><a href="#backtrack"><b>08</b>从托管站追到来源和需求</a><a href="#links"><b>09</b>新进热词、本页域名和外链</a><a href="#sources"><b>10</b>采集 Ahrefs 与 Trends</a><a href="#start"><b>11</b>输入自己的域名找同行</a><a href="#import"><b>12</b>导入排名与月流量</a><a href="#compare"><b>13</b>筛选同行与跟踪新页面</a><a href="#fees"><b>14</b>接口费用及查询中断</a><a href="#help"><b>15</b>排查问题、备份与升级</a><a href="#commands"><b>15</b>终端命令速查</a></nav>
+<p class="minor screen">点击目录跳转。点击图片查看原图。预置记录可离线查阅，实时数据需要登录相应网站并具备报表权限。</p></div>
+<footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>01 / 15</b></span></footer>
+</section>
+<section class="sheet" id="install">
+<header><span><b>02</b><strong>开始使用</strong></span><span>本机源码版　/　0.3.0</span></header>
+<h1>在 Mac 上装好插件</h1><p class="lead">先启动本机服务，再把 Chrome 插件连到它。网页配对可以以后再做。</p>
+<div class="body">
+<h2>1　从源码文件夹启动服务</h2>
+<p>解压后把整个文件夹放在固定位置。打开「终端」，输入 <code>cd</code> 和一个空格，把含有 <code>manage.py</code> 的文件夹从访达拖进终端，按回车。接着逐行执行下面的命令。</p>
+<div class="twins terminal"><pre>python3 --version
+python3 manage.py check
+python3 manage.py start
+python3 manage.py pair</pre><div><p>需要桌面版 Chrome 和 Python 3.13 或更新版本。版本太低时先安装 <a href="https://www.python.org/downloads/macos/">macOS 版 Python</a>，再打开终端。</p><p>检查通过后启动服务。最后一条会显示两份配对码，请留在自己电脑上。</p></div></div>
+<h2>2　加载插件，填入插件配对码</h2>
+<p>在 Chrome 地址栏输入 <code>chrome://extensions</code>，打开「开发者模式」。点「加载已解压的扩展程序」，选中源码里的 <strong>extension</strong> 子文件夹。点浏览器工具栏的拼图，固定「新词新站点点通 · 源码版」，再点插件图标打开侧栏。</p>
+<div class="twins pair"><div><figure class=""><a href="images/setup.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 插件使用前检查和空白插件配对码输入框"><img src="images/setup.png" alt="插件使用前检查和空白插件配对码输入框"></a><figcaption>插件侧栏  /  用终端里的「插件配对码」。</figcaption></figure><p>点「配对」。看到「本机服务已连接」后点左上角「开始使用」，进入「Sem → 找词」。可以关闭终端。</p></div>
+<div><figure class=""><a href="images/web-pair.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 本机网页单独的网页配对对话框"><img src="images/web-pair.png" alt="本机网页单独的网页配对对话框"></a><figcaption>本机网页  /  用终端里的「网页配对码」。</figcaption></figure><p>想用大屏看数据时，从「找词」点「网页版」。在弹窗里填网页配对码，点「配对」。</p></div></div>
+<div class="tip"><b>下次开机</b>　回到同一源码目录，运行 <code>python3 manage.py start</code>。原浏览器通常记得配对码。若侧栏仍提示离线，点「设置 → 重新检查」。</div></div>
+<footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>02 / 15</b></span></footer>
+</section>
+<section class="sheet" id="browse">
+<header><span><b>03</b><strong>找词实操</strong></span><span>本机源码版　/　0.3.0</span></header>
+<h1>还不知道搜什么，先从榜单里挑</h1><p class="lead">打开「Sem → 找词」，清空搜索框。刚装好时，即使「今日新增」是空的，也能从「全部」开始。</p>
+<div class="body">
+<div class="twins"><div><figure class=""><a href="images/filters.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 方向选 AI，在更多筛选里选上升中和二次爆火，观察候选词列表"><img src="images/filters.png" alt="方向选 AI，在更多筛选里选上升中和二次爆火，观察候选词列表"></a><figcaption>收起「更多筛选」可以腾出空间，选好的条件仍然生效。</figcaption></figure></div>
+<div><h2>先看最近又有人搜的词</h2>
+<p>方向选「AI」。展开「更多筛选」，走势选「上升中」，来源榜单选「二次爆火」。先别限制「判断」，这样没有评语的词也能看到。</p>
+<p>换成「工具」再看一次。想找刚被收录的词，把来源榜单换成「新词」。结果太少就先放宽走势。想从头来，点「重置」。</p>
+<h2>用两种排序挑词</h2>
+<p><b>热度÷GPTs</b>　想先看大家都在搜什么，点这一列。它把近七天的热度和 GPTs 作对比，不能当成月搜索量。</p>
+<p><b>增长</b>　想找变化大的词，点这一列。它比较这个词最近两次有记录的热度。横线表示还算不出变化，第一次打开很常见。</p>
+<h2>看到陌生词，先弄清用户要做什么</h2>
+<p>比如 <code>higgsfield anime</code>，有人可能想看现成作品，也有人想把自己的照片做成动画。把这两种猜测记下来，<a href="#stripeflow">找到对应网站</a>再判断。</p></div></div>
+<div class="tip"><b>下一轮怎么筛</b>　把值得追查的词点「收藏」。清空搜索框、重置条件，再点「收藏」看完整清单。遇到同一需求的几种写法，先放在一起，分别保留查到的原词。</div></div>
+<footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>03 / 15</b></span></footer>
+</section>
+<section class="sheet" id="words">
+<header><span><b>04</b><strong>关键词</strong></span><span>本机源码版　/　0.3.0</span></header>
+<h1>找到合适的词，收藏后再查域名</h1><p class="lead">先挑一个用户会搜的词。看看大家怎么说这件事，再决定要不要查同名域名。</p>
+<div class="body">
+<div class="twins"><div><figure class=""><a href="images/words.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 找词中输入 pdf to jpeg，结果下方有查域名、竞对、收藏、忽略等按钮"><img src="images/words.png" alt="找词中输入 pdf to jpeg，结果下方有查域名、竞对、收藏、忽略等按钮"></a><figcaption>在「更多筛选」下方输入词，按行选择动作。</figcaption></figure></div>
+<div><h2>1　查词库</h2><p>点「Sem → 找词」。先选「全部」，在列表上方输入 <code>pdf to jpeg</code>。搜不到时清空其他筛选，检查「已忽略」。</p>
+<h2>2　选中这一行</h2><p>点「收藏」方便回看，点「忽略」可稍后恢复。词名打开 sim 的关键词分析。点「Trends」查相关搜索，点「Semrush」看关键词研究。</p>
+<h2>3　点「查域名」</h2><p>确认词和方向已经带入。点「查询」才联网检查常见后缀。是否能买到，请到注册商核对。</p>
+<figure class=""><a href="images/names.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 查域名已自动填入 pdf to jpeg，保留方向和热度说明"><img src="images/names.png" alt="查域名已自动填入 pdf to jpeg，保留方向和热度说明"></a></figure></div></div>
+<h2>想一次看更多词，点「网页版」</h2>
+<p>例如想筛 AI 工具，先按方向选「AI」或「工具」，再看「更多筛选」里的榜单和热度。热度是与 GPTs 对比的相对值，不能当成每月搜索人数。打开一个词后，记下你想验证的具体用途。</p>
+<p>首次配对后，等侧栏同步完成，在 <a href="http://127.0.0.1:18793/app/words">本机找词页</a> 点「刷新」。两边共享收藏和忽略标记。「今日新增」按本机首次发现的日期计算，预置词不计入。</p>
+<div class="tip"><b>平时点「增量更新」</b>　先登录 <a href="https://new.web.cafe/keywords">Web.Cafe</a> 并确认能看榜单。插件从上次的批次接着读，复查最近一天，再把完整词表同步给本机。旧词有变化或批次断档时，用「更多筛选 → 全库核对」，保持侧栏打开。</div></div>
+<footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>04 / 15</b></span></footer>
+</section>
+<section class="sheet" id="verify">
+<header><span><b>05</b><strong>找词实操</strong></span><span>本机源码版　/　0.3.0</span></header>
+<h1>搜 AI 生图的人，想免费用到哪一步？</h1><p class="lead">从预置词 ai image generator 出发，查清楚人们在搜什么，再挑出值得复查的词。先把「免费试一次」和「免费下载成图」分开看。</p>
+<div class="body">
+<div class="twins"><div>
+<figure class=""><a href="images/flowword.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 找词列表中搜索 ai image generator，词条下方有 Trends、Semrush 和收藏"><img src="images/flowword.png" alt="找词列表中搜索 ai image generator，词条下方有 Trends、Semrush 和收藏"></a><figcaption>点词名看哪些站拿到流量。点词下面的按钮，分别查趋势、看搜索结果或收藏。</figcaption></figure>
+</div><div>
+<h2>先记下用户自己的说法</h2>
+<p>在「Sem → 找词」选「全部」，搜 <code>ai image generator</code>。找到同名的一行，点「Trends」。选好地区和时间，确认看的是这个词的相关查询。</p>
+<p>等表格出现，在侧栏切到「Trends」，点「采集／更新」。已开启的付费接口可能计费。看「热门查询」和「热度上升」，遇到带限制条件的词就点「+ 固定」。照抄原词，没见到的说法先留作猜测。</p>
+<h2>拿这个词去找站</h2>
+<p>不用登录也能先查。去<a href="#backtrack">托管站</a>选 <code>netlify.app</code>，搜同一个词，看看哪个站的热搜词多了 <code>free</code>。</p>
+<p>也可以点相关词旁的「Semrush」。有报表权限时，核对市场，打开排在前面的网页。挑一个能直接生图的站，记下域名。留意页面在哪一步才要求登录或付款。</p>
+</div></div>
+<h2>看看这个站最近还靠哪些词获得访问</h2>
+<p>回「Sem → 找词」，点顶部放大镜，选「域名」，填入刚才的站，点「查询」。登录 sim，等中文自然关键词表加载好，切到「新进热词」，选采集数量，点蓝色收集按钮。有小箭头时点开热门网址，核对它解决的具体问题。</p>
+<p>没有热词也别急着排除。这里会筛掉不少普通排名词。可用「采集全部关键词」查看原表。表里的倍数是近 28 天流量除以平均体量，不能当成搜索量涨幅。</p>
+<div class="tip"><b>留下什么</b>　每条候选记下原词、地区、日期、网页和限制。若只看到「免费生成」，就把「能否免费下载」列为待核实。回「找词」收藏库里有的词，库外的词留在 Trends 固定词表或自己的清单里。</div></div>
+<footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>05 / 15</b></span></footer>
+</section>
+<section class="sheet" id="sites">
+<header><span><b>06</b><strong>站点线索</strong></span><span>本机源码版　/　0.3.0</span></header>
+<h1>从两张站点表里挑站</h1><p class="lead">想看谁给 Stripe 结账页带来访问，就查「Stripe 站」。想看某个托管平台最近有哪些页面拿到搜索点击，就查「托管站」。</p>
+<div class="body">
+<div class="twins"><div><h2>按域名或行业找</h2>
+<figure class=""><a href="images/stripe.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · Stripe 站提供行业筛选、注册日查询和每行的外链、竞对入口"><img src="images/stripe.png" alt="Stripe 站提供行业筛选、注册日查询和每行的外链、竞对入口"></a><figcaption>看「占引荐」，了解哪些站给 Stripe 结账页带来了访问。</figcaption></figure>
+<p>在「Stripe 站」切换行业或搜域名。点域名看它的自然搜索词，点旁边的箭头看首页。点「外链」查谁链接到它。</p>
+<p>引荐占比无法说明有多少人付款。想看站龄，点「联网查注册日」。查不到时保留未知。</p></div>
+<div><h2>按托管平台找</h2>
+<figure class=""><a href="images/hosted.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 托管站中选择 replit.app，按子域名汇总新页面的点击"><img src="images/hosted.png" alt="托管站中选择 replit.app，按子域名汇总新页面的点击"></a><figcaption>选平台后，按子域名或热搜词筛选。</figcaption></figure>
+<p>先选平台，例如 <code>replit.app</code>。点子域名看关键词报表，点旁边的箭头看着陆页。用同一个词换几个平台搜。点「复制」只带走筛选结果。</p>
+<p>每个平台取近 28 天新获点击的页面，最多取点击量前 300 页。点击量按子域名合计，不能全算给旁边那个热搜词。横线表示数据不完整。</p></div></div>
+<div class="tip"><b>什么时候更新</b>　预置数据可以离线看。先登录 <a href="https://sim.3ue.co/">sim.3ue.co</a> 并确认报表权限，再点「重新拉取」。托管站只更新所选平台。前一份表满 30 天后再成功拉取，才换对比基准。「首次出现」只说明上次对比表里没看到它。</div></div>
+<footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>06 / 15</b></span></footer>
+</section>
+<section class="sheet" id="stripeflow">
+<header><span><b>07</b><strong>找站实操</strong></span><span>本机源码版　/　0.3.0</span></header>
+<h1>在 Stripe 站看到一款 AI 工具，接着查什么？</h1><p class="lead">用预置表里的 higgsfield.ai 走一遍。先找用户需要的具体功能，再核对他们用什么词搜索、点进哪个页面。</p>
+<div class="body">
+<div class="twins"><div>
+<figure class=""><a href="images/flowstripe.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · Stripe 站按 higgsfield.ai 搜索，域名右侧有打开网站的小箭头和外链按钮"><img src="images/flowstripe.png" alt="Stripe 站按 higgsfield.ai 搜索，域名右侧有打开网站的小箭头和外链按钮"></a><figcaption>看清表头的日期。「占引荐」描述这个站在结账页引荐访问中的份额，无法推算付费人数或收入。</figcaption></figure>
+</div><div>
+<h2>点小箭头，先看它让人做什么</h2>
+<p>打开「Sem → Stripe 站」。手里没有站名时，先选行业「计算机电子与技术」，看看排在前面的域名。在这份预置表里，可以找到 <code>higgsfield.ai</code> 和 <code>openart.ai</code>。先记下几个想比较的站。</p><p>选回「全部行业」，搜 <code>higgsfield.ai</code>。点域名旁的小箭头打开首页。在「托管站」点同样的图标，打开的则是那条记录里的着陆页。</p>
+<p>找一个无需登录就能读到的功能说明。照原文记下它需要用户提供什么，又能得到什么。只看到演示视频，就先记下演示内容，实际效果留待验证。</p>
+<h2>点域名，查人们是怎么搜到它的</h2>
+<p>回原行点域名，登录 sim 查看新进的自然关键词。默认报表排除了品牌词。想检查品牌加功能的组合，先在原表调整筛选，再回「新进热词」刷新。</p>
+</div></div>
+<h2>从品牌词往下追一层</h2>
+<p>切到「找词」，搜 <code>higgsfield</code>。预置库里能找到 <code>higgsfield anime</code>。光凭这个词，还分不清用户想看作品还是自己制作。点「Semrush」，对照排名靠前的网页，看它们是在展示作品、教人操作，还是能直接生成动画。</p>
+<p>回到站点行点「外链」，查到的是指向这个域名的链接。要查刚才那个功能，逐条核对「目标 URL」是否指向对应页面。指向首页的品牌介绍单独放。</p>
+<div class="tip"><b>把结果记成一句能复查的话</b>　我查的词是 ____，看到的页面是 ____，它能帮人完成 ____。我还缺 ____ 才能判断有多少人在找这项功能。</div></div>
+<footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>07 / 15</b></span></footer>
+</section>
+<section class="sheet" id="backtrack">
+<header><span><b>08</b><strong>找站实操</strong></span><span>本机源码版　/　0.3.0</span></header>
+<h1>从一个生图网站，反查用户为什么来</h1><p class="lead">这次从网站出发。预置表里有一个站，热搜词正好带着 free。沿着这条线索，查一查用户能免费完成什么，还会在哪一步卡住。</p>
+<div class="body">
+<div class="twins"><div>
+<figure class=""><a href="images/flowsite.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 托管站选择 netlify.app，筛出 imagesgeneratorai.netlify.app 和热搜词 ai image generator free"><img src="images/flowsite.png" alt="托管站选择 netlify.app，筛出 imagesgeneratorai.netlify.app 和热搜词 ai image generator free"></a><figcaption>同一行有三个入口。箭头打开网页，域名打开该站的关键词表，热搜词打开这个词的市场分析。</figcaption></figure>
+</div><div>
+<h2>找到这条真实记录</h2>
+<p>打开「Sem → 托管站」，选 <code>netlify.app</code>，搜刚才的 <code>ai image generator</code>。看 <code>imagesgeneratorai.netlify.app</code> 这一行，热搜词是 <code>ai image generator free</code>。看清表上日期，今天的网页可能已经变了。</p>
+<h2>先看网页，再看它的搜索词</h2>
+<p>点域名旁的小箭头，看页面怎么写免费额度、下载和水印。找不到说明就记「未说明」。网页打不开时，把这条记录留作历史线索。</p>
+<p>回列表点域名。核对 sim 报表里是不是这个完整子域名。若只显示整个平台，就别把平台的词算给这个站。改点热搜词，找另一个提供相同功能的站来核对。</p>
+</div></div>
+<h2>找一篇真正提到这个功能的文章</h2>
+<p>点这一行的「外链」。没采过会打开 Semrush，有历史可先看，想更新就点「打开 Semrush 外链报表」或「查看报表」。确认目标和筛选后回侧栏点「采集」。对照「源页面 URL」和「目标 URL」，打开原文看作者为什么推荐它。目录只列站名，无法说明用户需求。</p>
+<p>把原文里描述任务的短语带回「找词」搜索。没搜到时先缩短成 <code>ai image generator</code>，再去 Trends 查相关说法。把搜到的词和自己推测的词分开记。</p>
+<div class="tip"><b>把公开资料交给 AI 时，可以这样说</b>　请按「用户想做什么、在哪一步受限、现在怎么解决」整理。每条附上我给的原词和出处。把作者推荐和用户亲述分开，缺证据的地方写明还要查什么。</div></div>
+<footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>08 / 15</b></span></footer>
+</section>
+<section class="sheet" id="links">
+<header><span><b>09</b><strong>采集与核对</strong></span><span>本机源码版　/　0.3.0</span></header>
+<h1>从热词和站点追到外链</h1><p class="lead">先打开有权限的报表，等表格加载后再采集。下图用模拟报表演示按钮位置。</p>
+<div class="body">
+<div class="twins"><div><h2>新进热词</h2>
+<figure class="hot"><a href="images/hot-keywords.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 新进热词面板显示收集热词和采集全部关键词按钮"><img src="images/hot-keywords.png" alt="新进热词面板显示收集热词和采集全部关键词按钮"></a></figure>
+<p>在 <a href="https://sim.3ue.co/">sim.3ue.co</a> 打开目标站的中文自然关键词表，排好顺序。回到「Sem → 新进热词」，选数量，点蓝色收集按钮。</p>
+<p>这里找的是 KD 为 0 或空，且近 28 天流量超过平均体量 5 倍的词。要保留原表，选「采集全部关键词」再用「只看热词」。付费关键词表按原表采集。</p></div>
+<div><h2>域名外链</h2>
+<figure class="backs"><a href="images/backlinks-ready.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · Semrush 报表就绪后，域名外链的采集按钮可以点击"><img src="images/backlinks-ready.png" alt="Semrush 报表就绪后，域名外链的采集按钮可以点击"></a></figure>
+<p>点任意站点行里的「外链」。有历史先看本机记录，可点「查看报表」。没有历史时会打开对应的 Semrush 报表。</p>
+<p>确认 <a href="https://sem.3ue.co/">sem.3ue.co</a> 已登录，查询方式为域名，核对目标和筛选。回到侧栏点「采集」，等到显示「已采完」，再导出 CSV。</p>
+<p>采集按钮是灰色时，切回目标报表，等表格出现，再点侧栏「刷新」。</p></div></div>
+<h2>我想看几个同行有没有相同的外链来源</h2>
+<p>先分别采集这些站。在「外链 → 独立页」把查询范围放宽到多个目标，点「来源网站汇总」，勾选「只看多个目标域名的共同来源」。历史记录去重后仍会保留，后一次没采到的链接也可能还在。</p>
+<h2>我想先从当前网页挑域名</h2>
+<p>在 sim 报表打开「本页域名」，按名次或注册日找站。托管子域名单独列出，不查域龄。「找词」「Stripe 站」「托管站」「新进热词」的顶部查询框默认收起，点「设置」旁的放大镜可展开。</p>
+<div class="tip"><b>来源 DR4 为什么是「—」</b>　当前还没拿到 Ahrefs 评分。配置好「外链来源评分」后，点「补齐 DR4」，无需重采外链。遇到 403，请检查密钥所属工作区的套餐权限。显示 0 才表示实际评分为零。</div></div>
+<footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>09 / 15</b></span></footer>
+</section>
+<section class="sheet" id="sources">
+<header><span><b>10</b><strong>采集与核对</strong></span><span>本机源码版　/　0.3.0</span></header>
+<h1>把报表带回插件</h1><p class="lead">在顶部切换 Ahrefs 或 Trends。下面是还没打开对应报表时的界面，先到网页选好数据，再回侧栏刷新。</p>
+<div class="body">
+<div class="twins"><div><h2>Ahrefs　采集排名与来源</h2>
+<figure class="ah"><a href="images/ahrefs.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · Ahrefs 面板提示先打开 Organic keywords 或 Referring domains"><img src="images/ahrefs.png" alt="Ahrefs 面板提示先打开 Organic keywords 或 Referring domains"></a></figure>
+<p>登录 <a href="https://app.ahrefs.com/">app.ahrefs.com</a>，打开英文版 Site Explorer。选域名，打开需要的报表，点侧栏「刷新」。</p>
+<p><b>Organic keywords</b><br>点「采集全部关键词」。想自动找竞对，给自己和同行分别采集同一天、同一国家的域名报表。保留当前排名 Position 和对应 URL 列。</p>
+<p><b>Referring domains</b><br>点「采集全部域名」。插件在每个来源域名下最多取前三条链接。想看某一页的全部链接，请回原报表核对。</p></div>
+<div><h2>Trends　看关联搜索</h2>
+<figure class="tr"><a href="images/trends.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · Trends 面板中固定词表、采集更新和刷新入口"><img src="images/trends.png" alt="Trends 面板中固定词表、采集更新和刷新入口"></a></figure>
+<p>在 <a href="https://trends.google.com/trends/explore">Google Trends 探索页</a> 输入一个词，选地区和日期。等相关查询表出现后，回到「Trends」点「采集／更新」。</p>
+<p>「热门查询」看常搜的说法，「热度上升」看最近变化。选中想复查的词加入「固定词表」。保留当时的地区和时间范围，便于比较。</p>
+<p>需要带走结果时，点「导出」选择 CSV 或 HTML。「打开并采集」只读相关词。普通采集和补全可能触发已开启的付费接口。</p></div></div>
+<h2>采到一半，换了网页怎么办</h2>
+<p>先暂停。回到原来的报表，恢复相同的地区、日期、筛选和排序，再点「继续采集」。如果数据已经变化，先导出需要的结果，再决定是否从头采集。重建任务可能替换原有断点。</p>
+<div class="tip"><b>采完后还没匹配到竞对</b>　检查 Ahrefs 是否采完整，有没有异常行。域名模式用 domain 或 subdomains，选择单个国家或地区。全球、单页、缺当前排名或页面地址的记录可能被跳过。也可以按<a href="#import">报表模板</a>整理后导入。</div></div>
+<footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>10 / 15</b></span></footer>
+</section>
+<section class="sheet" id="start">
+<header><span><b>11</b><strong>进阶 · 找同行</strong></span><span>本机源码版　/　0.3.0</span></header>
+<h1>只填自己的域名，看看哪些站值得比较</h1><p class="lead">打开「Sem → 竞对」，点「添加我的站」。这里填你自己的域名。想研究的同行可以等项目建好后再选。</p>
+<div class="body">
+<details class="screen film"><summary>播放竞对操作演示 · 中文字幕</summary><video controls preload="none" playsinline src="竞对操作演示.mp4" aria-label="从添加自己的站到查看全部站点的操作演示"></video><a href="竞对操作演示.mp4">单独打开视频</a></details>
+<div class="twins"><div><figure class=""><a href="images/add.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 添加我的站，输入自己的域名，选择是否读取公开首页与使用 AI"><img src="images/add.png" alt="添加我的站，输入自己的域名，选择是否读取公开首页与使用 AI"></a><figcaption>示例域名仅用于演示，请换成自己的站。</figcaption></figure></div><div>
+<h2>添加并自动发现</h2>
+<p>填写自己的域名即可，默认市场为美国。点「添加并自动发现」，插件会读取这个站的公开首页，结合本机资料查找相关词和站点。无需手填关键词。</p><p>若填的是子域名，会读取该子域的首页。普通子域的排名按主域合并，托管站按平台下的站点区分。</p>
+<h2>想先离线看结果</h2>
+<p>勾选「仅用本机数据」，跳过首页访问。没有现成报表时，可能只能找到部分线索。可先看<a href="#sources">如何采集报表</a>，或<a href="#import">导入已有文件</a>。</p>
+<h2>让 AI 协助提炼</h2>
+<p>先在「设置 → 模型网关」配好「需求说明模型」。本次主动勾选「使用 AI 提炼关键词」，才会向该模型发送域名和公开首页片段，可能产生费用。</p></div></div>
+<h2>打开「关键词来源」，检查推荐理由</h2>
+<p>对照网站的真实功能，区分报表中的词、首页提取的词和 AI 推断。首页改过后点「重新发现」，选好读取范围，再点「开始发现」。若提示项目已保存，点「刷新」即可，不要重复添加。</p>
+<div class="tip"><b>「站点线索」还没有核实</b>　线索可能来自托管站、Stripe 站或 AI。点「查看线索 → 访问网站」，再用同一市场的排名表核对。AI 给出的站名可能不存在。另选「在线发现」并确认后，才会提交 DataForSEO 付费查询。<a href="#fees">查看费用说明</a></div></div>
+<footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>11 / 15</b></span></footer>
+</section>
+<section class="sheet" id="import">
+<header><span><b>12</b><strong>竞对 · 导入</strong></span><span>本机源码版　/　0.3.0</span></header>
+<h1>两张表，分别回答两个问题</h1><p class="lead">谁和我排在同一批搜索结果里？用排名表。谁的自然流量连续上涨？再加月流量表。</p>
+<div class="body">
+<div class="twins import"><div><figure class=""><a href="images/import.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 导入自然排名或月流量窗口，已选择两个文件，可查看列名和口径"><img src="images/import.png" alt="导入自然排名或月流量窗口，已选择两个文件，可查看列名和口径"></a></figure></div>
+<div><h2>1　先复制空表</h2><p>在手册旁的 <code>templates</code> 文件夹里，复制 <a download href="templates/rankings.csv">rankings.csv</a> 和 <a download href="templates/traffic.csv">traffic.csv</a>。保留首行英文列名，填自己的数据，保存为 UTF-8 CSV 或 TSV。</p>
+<h2>2　一次选中两张表</h2><p>点「竞对 → 导入 → 选择文件」。文件中已有来源、市场和报表日期时，下面三个框留空。点「导入并自动匹配」。只看排名时可以只选第一张表。</p>
+<p class="minor">下方是演示数据节选。切勿把它当真实报表导入。域名、排名和访问量均为虚构。</p></div></div>
+<h2>自然排名表　每行填一个词和它对应的页面</h2>
+<pre class="csv">source,country,domain,date,keyword,position,url,brand
+Ahrefs,US,example.com,2026-12-27,pdf to jpeg,8,https://example.com/pdf-to-jpeg,no
+Ahrefs,US,example.org,2026-12-27,pdf to jpeg,2,https://example.org/pdf-to-jpeg,no</pre>
+<p>用同一来源、同一市场、同一日期的双方报表。日期不能在未来。<code>position</code> 填当前正整数排名，<code>url</code> 填对应站的完整网址。<code>brand</code> 可留空，已确认是品牌词填 yes，会跳过。</p>
+<h2>月自然流量表　整站留空最后一列，单页填网址</h2>
+<pre class="csv">source,country,domain,month,organic_visits,url
+Ahrefs,US,example.net,2026-09,1200,
+Ahrefs,US,example.net,2026-10,1500,
+Ahrefs,US,example.net,2026-11,2100,
+Ahrefs,US,example.net,2026-11,430,https://example.net/edit-pdf</pre>
+<p>只用已结束月份的自然访问量，写完整数字。整站行保留末尾逗号。缺数据时跳过该月，避免把未知填成零。不要把关键词搜索量相加当成全站访问量。</p>
+<div class="tip"><b>重新导入前</b>　同一目标、来源、市场和日期的排名表会被替换，请按整站分批，避免把同一份排名拆开。每批原文件合计最多 32 MB，转换后最多 16 MB。</div></div>
+<footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>12 / 15</b></span></footer>
+</section>
+<section class="sheet" id="compare">
+<header><span><b>13</b><strong>进阶 · 判断与跟踪</strong></span><span>本机源码版　/　0.3.0</span></header>
+<h1>从搜索结果里选出值得跟踪的站</h1><p class="lead">先在「待确认」里对照两组推荐。点开一个站，展开关键词，看看双方的排名和网址。以下使用虚构的导入示例。</p>
+<div class="body">
+<div class="twins compare"><div><h2>直接竞对</h2>
+<figure class=""><a href="images/rank.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 示例项目里，点开共同排名词查看双方排名和网页"><img src="images/rank.png" alt="示例项目里，点开共同排名词查看双方排名和网页"></a></figure>
+<p>搜 <code>pdf to jpeg</code> 时，example.org 排第 2，我的站排第 8。分别打开两页，看谁能满足同一个需求。缺我的排名时，先保留「未知」。</p></div>
+<div><h2>增长参考</h2>
+<figure class=""><a href="images/trend.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 示例站连续三个完整月的自然访问量与相关页面"><img src="images/trend.png" alt="示例站连续三个完整月的自然访问量与相关页面"></a></figure>
+<p>示例站的整站自然访问量从 1,200 到 1,500，再到 2,100。看同一市场、同一来源的连续完整月。有增长还要查哪个页面带来了变化。</p></div></div>
+<h2 id="track">选好站，隔天再看新增页面</h2>
+<p>在「待确认」中点「跟踪」。跟踪或忽略只影响当前项目。点当前域名切换项目，或打开「独立页 → 全部站点」一起看。</p>
+<p>选「已跟踪」里的站，点「站点地图 → 更新 → 更新这个站」。首次完整读取保存基线。换一天再次手动更新，才能对照页面增删。从地图移除的网址仍有可能正常访问。</p>
+<details class="screen film"><summary>查看独立页、多站总览和跟踪操作示例</summary>
+<figure class=""><a href="images/direct.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 独立页按自己的站、候选站、排名依据排列"><img src="images/direct.png" alt="独立页按自己的站、候选站、排名依据排列"></a></figure><figure class=""><a href="images/projects.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 全部站点的待确认数量与站点地图变化"><img src="images/projects.png" alt="全部站点的待确认数量与站点地图变化"></a></figure><figure class=""><a href="images/tracked.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 已跟踪站点的操作与站点地图更新入口"><img src="images/tracked.png" alt="已跟踪站点的操作与站点地图更新入口"></a></figure>
+</details>
+<div class="tip"><b>结果不够时怎么查</b>　「站点线索」需另查真实排名。「暂无对比」说明缺少完整记录。看到「未见新增」，才表示比较范围内没有找到新网址。</div></div>
+<footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>13 / 15</b></span></footer>
+</section>
+<section class="sheet" id="fees">
+<header><span><b>14</b><strong>可选功能</strong></span><span>本机源码版　/　0.3.0</span></header>
+<h1>什么时候会花钱</h1><p class="lead">只看预置数据、导入已有报表、在本机匹配和切换项目，都可以把下面的接口保持关闭。第三方网站的会员权限另算。</p>
+<div class="body">
+<div class="twins"><div><h2>1　只开「竞对在线发现」</h2>
+<figure class=""><a href="images/fees.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · DataForSEO 设置有两个单独的开关，示例中均未开启，账号密码为空"><img src="images/fees.png" alt="DataForSEO 设置有两个单独的开关，示例中均未开启，账号密码为空"></a></figure>
+<p>到「设置 → DataForSEO · KD 与竞对」，填写自己的 API 登录名和密码。只想发现竞对，就只勾选「竞对在线发现」并保存。</p></div>
+<div><h2>2　确认是要查询的那个站</h2>
+<figure class=""><a href="images/online.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 美国市场示例项目的付费确认对话框，包含查询范围、预估费用和取消按钮"><img src="images/online.png" alt="美国市场示例项目的付费确认对话框，包含查询范围、预估费用和取消按钮"></a></figure>
+<p>在美国市场的项目点「在线发现」。核对站名、相关词和预计费用。点「确认查询一次」后提交本次任务，保持页面打开。只看说明可点「取消」。</p></div></div>
+<h2>查完在哪里看费用</h2>
+<p>看本次查询提示或「数据来源」里最近一次在线发现的站名、日期和费用。确认页显示的是预估值，实际金额请以服务商回执或账单为准。请求会发送目标域名、相关词和候选站域名。</p>
+<div class="tip warning"><b>查到一半中断了</b>　先点「刷新」读取本机结果。如果费用未知，去服务商核对账单后再决定是否重试。再次确认查询可能再次扣费。</div>
+<h2>另外几个开关也要留意</h2>
+<p><b>Trends 自动查询 KD</b>　开启以后，采集或补全词表可能付费查询美国英语关键词难度。<br>
+<b>模型网关和 TypeSafe</b>　可能发送关键词、说明或站名并产生费用。启用 TypeSafe 后，打开曾联网更新过的词库也可能触发品牌识别。<br>
+<b>检查本机配置</b>　Ahrefs 和 TypeSafe 的这一按钮只检查本机填写情况，服务商是否允许调用还要看实际响应。停用后已保存的凭据仍留在本机。</p></div>
+<footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>14 / 15</b></span></footer>
+</section>
+<section class="sheet" id="help">
+<header><span><b>15</b><strong>维护与排查</strong></span><span>本机源码版　/　0.3.0</span></header>
+<h1>遇到问题，先看这里</h1><p class="lead">插件依赖 Chrome 当前的配置和本机服务。先保留现有记录，找到原因后再处理。</p>
+<div class="body">
+<div class="rows errors"><p><b>点图标打不开侧栏</b><span>在普通网页上点「新词新站点点通 · 源码版」。只看到一条工具栏时点「展开」。到 <code>chrome://extensions</code> 核对已启用、版本和原目录，点「重新加载」，再点图标。</span></p>
+<p><b>显示离线或配对失败</b><span>运行下方的 status，未启动就用 start。运行 pair 重新查看两份码。核对 Chrome 的本机访问权限和版本，再点「设置 → 重新检查」。</span></p>
+<p><b>端口 18793 被占用</b><span>先查是否从另一份源码启动过。确认是自己的旧服务后，回旧目录运行 stop，再从当前目录启动。不要终止来源不明的程序。</span></p>
+<p><b>报表空白或无法采集</b><span>先在同一个 Chrome 窗口打开原表，确认账号、订阅、网站访问权限、语言和筛选。等表格加载再点刷新。看不到表格时，不能判断结果为零。</span></p>
+<p><b>竞对列表空白</b><span>先看当前项目、分组和「已跟踪」。再点「数据来源」检查报表。核对市场、来源和日期，确认同行有相关排名。只有排名表时，缺少连续整月流量。</span></p></div>
+<h2 id="commands">终端速查　每次都在含 manage.py 的目录运行</h2>
+<div class="cmd"><p>检查环境 <code>python3 manage.py check</code></p><p>查看状态 <code>python3 manage.py status</code></p><p>启动服务 <code>python3 manage.py start</code></p><p>查看配对码 <code>python3 manage.py pair</code></p><p>重启服务 <code>python3 manage.py restart</code></p><p>停止服务 <code>python3 manage.py stop</code></p></div>
+<h2>升级时保留两处数据</h2>
+<p><b>先等同步结束。</b> 导出要留存的报表，关侧栏和网页，回旧目录停服务。访达按 ⌘⇧G，前往下方目录，妥善备份。里面包括站点项目、历史、配对码和明文接口配置，请勿分享。</p>
+<pre>~/Library/Application Support/KeywordSiteRadar/</pre>
+<p><b>保留原来的 Chrome 配置和源码路径。</b> 收藏同步以外的部分站点表、采集进度和固定词仍在浏览器中。把新版放回原路径，运行 check 和 start。回扩展管理页对原插件点「重新加载」，核对收藏与进度。不要先卸载插件。</p>
+<div class="tip"><b>换电脑或发给别人</b>　每台电脑单独安装、配对、登录。记录不会跨电脑自动同步。只发文档时分享 PDF 即可，勿打包个人数据目录、浏览器资料或密钥。</div></div>
+<footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>15 / 15</b></span></footer>
+</section>
+</body></html>

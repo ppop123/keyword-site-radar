@@ -1,0 +1,5 @@
+User-agent: *
+Disallow: /
+  sItEmAp 	:  {root}/index.xml
+Sitemap: {root}/index.xml
+Sitemap: ftp://example.com/ignored.xml

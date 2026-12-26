@@ -1,37 +1,42 @@
 {
-  "manifest_version": 3,
-  "name": "新词新站点点通",
-  "version": "0.1.0",
-  "description": "在 sim.3ue.co 上：当前页域名按注册时间排序、关键词表收集新进热词、每月拉 Stripe 结账页的引荐网站找站、查一个关键词各种组合的域名注册情况；从 web.cafe 新词发现服务拉基础词找词。",
-  "icons": {
-    "16": "icons/icon16.png",
-    "32": "icons/icon32.png",
-    "48": "icons/icon48.png",
-    "128": "icons/icon128.png"
-  },
   "action": {
-    "default_title": "新词新站点点通",
     "default_icon": {
+      "128": "icons/icon128.png",
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",
-      "48": "icons/icon48.png",
-      "128": "icons/icon128.png"
-    }
-  },
-  "side_panel": {
-    "default_path": "panel.html"
+      "48": "icons/icon48.png"
+    },
+    "default_title": "新词新站点点通 · 源码版"
   },
   "background": {
     "service_worker": "sw.js"
   },
+  "description": "从 Web.Cafe 增量更新词库，采集关键词、引荐站和外链，对比历史记录。数据保存在本机，可选接口默认关闭。",
+  "host_permissions": [
+    "https://trends.google.com/*",
+    "https://app.ahrefs.com/*",
+    "https://sim.3ue.co/*",
+    "https://sem.3ue.co/*",
+    "https://new.web.cafe/*",
+    "http://127.0.0.1:18793/*"
+  ],
+  "icons": {
+    "128": "icons/icon128.png",
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png"
+  },
+  "manifest_version": 3,
+  "name": "新词新站点点通 · 源码版",
   "permissions": [
     "sidePanel",
     "scripting",
-    "storage"
+    "storage",
+    "unlimitedStorage"
   ],
-  "host_permissions": [
-    "https://sim.3ue.co/*",
-    "https://new.web.cafe/*",
-    "http://127.0.0.1:8793/*"
-  ]
+  "side_panel": {
+    "default_path": "panel.html"
+  },
+  "version": "0.3.0",
+  "version_name": "0.3.0 本机源码版"
 }

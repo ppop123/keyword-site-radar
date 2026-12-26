@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>外链查询</title>
+  <link rel="stylesheet" href="panel.css">
+  <link rel="stylesheet" href="backlinks-page.css">
+  <script src="local-service.js" defer></script>
+  <script src="sem-backlinks-shared.js" defer></script>
+  <script src="backlinks-page.js" defer></script>
+</head>
+<body class="backlinks-page">
+  <header class="bp-header">
+    <h1>外链查询</h1>
+    <form id="bp-form" class="bl-query">
+      <select id="bp-kind" aria-label="外链查询范围" disabled></select>
+      <input id="bp-query" class="search" aria-label="查询域名或来源网址" placeholder="输入域名片段或来源网址" autocomplete="off">
+      <button id="bp-find" class="btn primary" type="submit" disabled>查询</button>
+      <label id="bp-reusable-label" class="bl-reuse-filter"><input id="bp-reusable" type="checkbox" disabled>只看可复用</label>
+      <label id="bp-common-label" class="bl-reuse-filter" hidden><input id="bp-common" type="checkbox">只看多个目标域名的共同来源</label>
+      <button id="bp-refresh" class="btn" type="button" disabled>刷新</button>
+      <button id="bp-export" class="btn" type="button" disabled>导出CSV</button>
+    </form>
+    <p id="bp-alert" role="alert" hidden></p>
+    <p class="bp-help">只包含已采集的记录，未再次出现不代表链接已消失。</p>
+  </header>
+  <nav class="bp-views" aria-label="外链视图"><button id="bp-detail" class="btn" type="button" aria-pressed="true">外链明细</button><button id="bp-sites" class="btn" type="button" aria-pressed="false">来源网站汇总</button></nav>
+  <p id="bp-status" class="bp-status" role="status"><span id="bp-summary">正在读取…</span><span id="bp-run" hidden> · 仅本次采集记录 · <button id="bp-history" class="bl-source" type="button" disabled>查看全部历史</button></span></p>
+  <div id="bp-dr-credit" class="bl-dr-credit bp-dr-credit" hidden>Domain Rating by <a href="https://ahrefs.com/" target="_blank" rel="noopener noreferrer">Ahrefs</a></div>
+  <div class="bp-table-wrap" tabindex="0" aria-label="外链数据，可左右滚动" aria-busy="true">
+    <table id="bp-detail-table" class="bp-table" hidden>
+      <colgroup>
+        <col class="bp-number"><col class="bp-source-url"><col class="bp-as"><col class="bp-dr">
+        <col class="bp-title"><col class="bp-anchor"><col class="bp-date"><col class="bp-target-url"><col class="bp-domain">
+      </colgroup>
+      <thead><tr><th scope="col" class="bp-number-cell">#</th><th scope="col">源页面 URL</th><th scope="col" class="bp-number-cell">页面 AS</th>
+        <th scope="col" aria-sort="none"><button id="bp-sort-dr" class="bl-source bp-sort" type="button" disabled>来源 DR4<span id="bp-sort-dr-arrow" class="bp-sort-arrow" aria-hidden="true"></span></button></th>
+        <th scope="col">源页面标题</th><th scope="col">锚文本</th>
+        <th scope="col" aria-sort="none"><button id="bp-sort" class="bl-source bp-sort" type="button" disabled>首次发现日期（UTC）<span id="bp-sort-arrow" class="bp-sort-arrow" aria-hidden="true"></span></button></th>
+        <th scope="col">目标 URL</th><th scope="col">目标域名</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <table id="bp-sites-table" class="bp-table bp-sites" hidden>
+      <colgroup><col class="bp-number"><col class="bp-site-name"><col class="bp-site-count"><col class="bp-site-domains"><col class="bp-site-count"><col class="bp-site-count"><col class="bp-site-count"></colgroup>
+      <thead><tr><th scope="col">#</th><th scope="col">来源网站</th><th scope="col">目标域名数</th><th scope="col">目标域名</th><th scope="col">外链数</th><th scope="col">来源页面数</th><th scope="col">已标可复用页面</th></tr></thead>
+      <tbody></tbody>
+    </table>
+    <section id="bp-target-picker" class="bl-target-picker" aria-label="已采集目标域名" hidden></section>
+    <p id="bp-empty" class="bp-empty" hidden></p>
+  </div>
+  <nav id="bp-pager" class="bp-pagination" aria-label="外链分页">
+    <span id="bp-range"></span>
+    <button id="bp-prev" class="btn" type="button" disabled>上一页</button>
+    <button id="bp-next" class="btn" type="button" disabled>下一页</button>
+  </nav>
+</body>
+</html>

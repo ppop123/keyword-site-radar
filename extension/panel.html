@@ -6,17 +6,49 @@
 <link rel="stylesheet" href="panel.css">
 </head>
 <body>
-<header class="top">
-  <div class="brand"><span class="name">新词新站点点通</span><span id="ctx" class="ctx"></span></div>
-  <div class="seg" role="tablist" aria-label="功能">
-    <button id="tab-domains" type="button" role="tab" aria-selected="false">域名注册时间</button>
-    <button id="tab-hot" type="button" role="tab" aria-selected="false">新进热词</button>
-    <button id="tab-words" type="button" role="tab" aria-selected="false">找词</button>
-    <button id="tab-refs" type="button" role="tab" aria-selected="false">找站</button>
-    <button id="tab-names" type="button" role="tab" aria-selected="false">查域名</button>
+<header class="top query-closed">
+  <div class="top-row">
+    <button id="nav-current" type="button" hidden title="展开导航"></button>
+    <div class="platforms" role="tablist" aria-label="数据来源">
+      <button id="tab-sem" type="button" role="tab" aria-selected="true" aria-controls="sem-tabs" tabindex="0">Sem</button>
+      <button id="tab-ahrefs" type="button" role="tab" aria-selected="false" aria-controls="view" tabindex="-1">Ahrefs</button>
+      <button id="tab-trends" type="button" role="tab" aria-selected="false" aria-controls="view" tabindex="-1">Trends</button>
+    </div>
+    <button id="quick-query" type="button" hidden aria-controls="query-form" aria-expanded="false" title="查询关键词或域名" aria-label="查询关键词或域名"><svg width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="8.5" cy="8.5" r="5.8"/><path d="m13 13 5 5"/></svg></button>
+    <button id="open-settings" class="settings-entry" type="button" aria-label="使用前检查和接口设置" title="使用前检查和接口设置">设置</button>
+    <button id="nav-toggle" type="button" aria-expanded="true" aria-controls="sem-tabs query-form"><span>收起</span></button>
   </div>
+  <div id="sem-tabs" class="seg" role="tablist" aria-label="Sem 功能">
+    <button id="tab-words" type="button" role="tab" aria-selected="false">找词</button>
+    <button id="tab-refs" type="button" role="tab" aria-selected="false" title="向 Stripe 结账页引流的网站">Stripe 站</button>
+    <button id="tab-hosted" type="button" role="tab" aria-selected="false">托管站</button>
+    <button id="tab-hot" type="button" role="tab" aria-selected="false">新进热词</button>
+    <button id="tab-domains" type="button" role="tab" aria-selected="false" title="扫描当前 sim 页面中的域名，查看注册日和域龄">本页域名</button>
+    <button id="tab-backlinks" type="button" role="tab" aria-selected="false">外链</button>
+    <button id="tab-names" type="button" role="tab" aria-selected="false">查域名</button>
+    <button id="tab-watch" type="button" role="tab" aria-selected="false">竞对</button>
+  </div>
+  <form id="query-form" class="query-form">
+    <select id="query-kind" aria-label="查询类型"><option value="keyword">关键词</option><option value="domain">域名</option></select>
+    <input id="query-input" class="search" aria-label="指定关键词或域名" placeholder="输入关键词查数据" required autocomplete="off">
+    <button class="btn primary" type="submit">查询</button>
+  </form>
+  <div id="query-message" class="query-message" role="status"></div>
 </header>
 <main id="view" class="view"></main>
+<section id="settings" class="settings" hidden aria-labelledby="settings-title"></section>
+<script src="local-service.js"></script>
+<script src="collection-store.js"></script>
+<script src="competitor-panel.js"></script>
 <script src="panel.js"></script>
+<script src="sem-backlinks-shared.js"></script>
+<script src="sem-backlinks-panel.js"></script>
+<script src="ahrefs-store.js"></script>
+<script src="competitor-ahrefs.js"></script>
+<script src="competitor-sync.js"></script>
+<script src="ahrefs-panel.js"></script>
+<script src="trends-report.js"></script>
+<script src="trends-panel.js"></script>
+<script src="settings.js"></script>
 </body>
 </html>

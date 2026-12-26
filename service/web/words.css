@@ -1,0 +1,36 @@
+.main-nav [aria-current] { color: var(--accent); background: var(--accent-soft); font-weight: 600; border-radius: 4px; }
+.module-header, #filters, footer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 16px; }
+#time, #total, .muted { font-size: 12px; color: var(--ink2); }
+#time { margin-inline-start: auto; }
+#filters input { flex: 1; max-width: 420px; }
+#message:not(:empty) { padding: 10px 16px; background: var(--sub); }
+table { min-width: 936px; font-variant-numeric: tabular-nums; }
+th:first-child { width: 68px; }
+th:first-child, td:first-child { white-space: nowrap; color: var(--ink2); }
+td:first-child { font-size: 12px; }
+th:nth-child(2) { width: 23%; }
+th:nth-child(4) { width: 18%; }
+th:nth-child(5) { width: 114px; }
+th:nth-child(6) { width: 92px; }
+th:last-child { width: 128px; }
+th button, td button { padding: 2px 5px; border-color: transparent; background: none; color: var(--ink2); }
+td button:hover, button[aria-pressed="true"], th button[aria-pressed="true"] { color: var(--accent); }
+td .links, td .muted { display: block; margin-top: 4px; }
+td a, td a:visited { color: var(--accent); text-decoration: none; margin-right: 10px; }
+td a:hover { text-decoration: underline; }
+summary { cursor: pointer; }
+details div { margin-top: 4px; color: var(--ink2); font-size: 12px; }
+.up { color: var(--green); }
+footer { border-top: 1px solid var(--line); justify-content: flex-end; }
+#total { margin-right: auto; }
+#refresh { justify-self: end; }
+@media (max-width: 768px) {
+  html,body { height: auto; overflow: auto; }
+  .table-wrap { max-height: 65vh; }
+  .topbar { gap: 4px; }
+  #filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+  #filters input { grid-column: 1 / -1; max-width: none; }
+  #filters select, footer select { min-width: 0; padding-inline: 5px; }
+  footer { padding-inline: 10px; gap: 5px; }
+  footer button { padding-inline: 7px; }
+}

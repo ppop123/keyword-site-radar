@@ -1,0 +1,12 @@
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9"
+        xmlns:image="urn:image" xmlns:video="urn:video" xmlns:xhtml="http://www.w3.org/1999/xhtml">
+  <url><loc> https://example.com/ </loc><lastmod> 2026-01-01 </lastmod></url>
+  <url>
+    <loc>https://example.com/tools/one</loc>
+    <image:image><image:loc>https://example.com/image.png</image:loc></image:image>
+    <video:video><video:loc>https://example.com/video.mp4</video:loc></video:video>
+    <xhtml:link rel="alternate" href="https://example.com/es/" />
+  </url>
+  <url><loc>https://example.com/tools/two</loc><lastmod /></url>
+  <url><loc>ftp://example.com/ignored</loc></url>
+</urlset>

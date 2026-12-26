@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'none'; connect-src 'self'; font-src 'none'; base-uri 'none'; form-action 'none'">
+  <title>外链 · 数据管理</title>
+  <link rel="stylesheet" href="app.css">
+</head>
+<body>
+  <header class="topbar">
+    <strong>数据管理</strong>
+    <nav class="main-nav" aria-label="主导航">
+      <button type="button" data-nav="backlinks">外链</button>
+      <a href="/app/words" class="word-nav">找词</a>
+      <button type="button" data-nav="status">数据来源与状态</button>
+    </nav>
+    <div class="data-source"><span>本机外链库</span><button type="button" id="refresh">刷新</button></div>
+  </header>
+  <main id="main">
+    <header class="module-header">
+      <h1 id="page-title">外链</h1>
+      <div id="tabs" class="tabs" aria-label="外链视图">
+        <button type="button" data-tab="targets" aria-pressed="true">目标网站</button>
+        <button type="button" data-tab="common" aria-pressed="false">共同来源</button>
+        <button type="button" data-tab="reusable" aria-pressed="false">可复用页面</button>
+      </div>
+    </header>
+    <div id="unavailable" class="unavailable" role="alert" hidden>
+      <span id="error-text">读不到外链数据，请重试。</span><button type="button" id="retry">重试</button>
+    </div>
+    <section id="product" aria-label="外链数据">
+      <div id="breadcrumb" class="breadcrumb" hidden></div>
+      <section id="inventory" aria-labelledby="inventory-title">
+        <h2 id="inventory-title">目标网站（全库）</h2>
+        <div id="target-list" role="listbox" aria-labelledby="inventory-title" aria-orientation="horizontal"></div>
+      </section>
+      <form id="toolbar" class="toolbar" aria-label="筛选与导出"></form>
+      <div id="status-line" class="status-line">
+        <span id="result-count" role="status">正在读取…</span>
+        <span id="dr-credit" hidden>Domain Rating by <a href="https://ahrefs.com/" target="_blank" rel="noopener noreferrer">Ahrefs</a></span>
+        <span id="global-count"></span>
+      </div>
+      <div id="mark-notice" class="mark-notice" role="status" hidden></div>
+      <div id="table-wrap" class="table-wrap" tabindex="0" aria-label="外链列表，可滚动" aria-busy="true"></div>
+      <footer id="pager" class="pager">
+        <span id="page-range"></span>
+        <div><button type="button" id="previous">上一页</button><span id="page-number"></span><button type="button" id="next">下一页</button></div>
+      </footer>
+    </section>
+    <section id="simple-view" class="simple-view" hidden></section>
+  </main>
+  <script src="pairing.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
