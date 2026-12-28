@@ -2,27 +2,29 @@
 (() => {
   'use strict';
   const API='http://127.0.0.1:18793';
-  const {kinds, columns, csvCell, csvFileName, verifyDrRevision, findTargetDomains, renderTargetChoices} = SemBacklinksShared;
+  const {targetHost, recentTargets, columns, csvCell, csvValue, csvFileName, verifyDrRevision, findTargetDomains, renderTargetChoices, channelHTML} = SemBacklinksShared;
   const get = id => document.getElementById('bp-' + id);
   const wrap = document.querySelector('.bp-table-wrap');
   const tbody = get('detail-table').querySelector('tbody');
   const sitesBody = get('sites-table').querySelector('tbody');
-  const defaults = {kind:'domain', q:'', run:'', reusable:false, order:'', drOrder:'', offset:0};
+  const noAnalysisFilters = {channelCategory:'', channelAction:'', autoReusable:false};
+  const hasAnalysisFilter = q => !!(q.channelCategory || q.channelAction || q.autoReusable);
+  const defaults = {q:'', run:'', reusable:false, order:'', drOrder:'', offset:0, ...noAnalysisFilters};
   const params = new URLSearchParams(location.search);
-  const kind = params.get('kind') || 'domain';
+  const targetQuery = (params.get('kind') || 'domain') === 'domain' ? (params.get('q') || '').trim() : '';
   const page = params.get('page') || '1';
   const pageNumber = /^[1-9]\d{0,6}$/.test(page) && (Number(page)-1)*100 <= 100000000 ? Number(page) : 1;
   const runParam = params.get('run') || '';
   const drOrder = ['asc','desc'].includes(params.get('dr')) ? params.get('dr') : '';
   const initial = {
-    ...defaults, kind:Object.hasOwn(kinds, kind) ? kind : 'domain',
-    q:Object.hasOwn(kinds, kind) ? (params.get('q') || '').trim() : '',
+    ...defaults, q:targetHost(targetQuery),
     run:runParam.trim() && runParam.length <= 64 ? runParam : '',
     reusable:params.get('reusable') === '1',
+    channelCategory:params.get('channelCategory') || '', channelAction:params.get('channelAction') || '',
+    autoReusable:params.get('autoReusable') === '1',
     order:!drOrder && ['asc','desc'].includes(params.get('order')) ? params.get('order') : '', drOrder,
     offset:drOrder || params.get('view') === 'sites' ? 0 : (pageNumber-1)*100,
   };
-  let draft = {kind:initial.kind, q:initial.q};
   const views = {detail:{last:initial, shown:null, stale:false},
     sites:{last:{minDomains:params.get('common') === '1' ? 2 : 1, offset:params.get('view') === 'sites' ? (pageNumber-1)*100 : 0}, shown:null, stale:false}};
   let active = params.get('view') === 'sites' ? 'sites' : 'detail';
@@ -33,15 +35,47 @@
     if (className) element.className = className;
     return element;
   };
-  for (const [value, label] of Object.entries(kinds)) {
-    const option = node('option', label); option.value = value; get('kind').append(option);
+  get('query').value = params.get('match') === 'contains' ? targetQuery : initial.q;
+  const recent = recentTargets(showRecent);
+  function showRecent() {
+    const box = get('recent');
+    box.innerHTML = recent.markup(busy || reading || initialLoading, !targetPicker && views.detail.shown?.q);
+    box.hidden = active !== 'detail' || !box.childElementCount;
   }
-  get('kind').value = draft.kind; get('query').value = draft.q;
+  get('recent').addEventListener('click', event => {
+    const button = event.target.closest('button[data-bl]');
+    if (!button || button.disabled) return;
+    if (button.dataset.bl === 'clear-recent') recent.clear();
+    if (button.dataset.bl === 'recent') selectTarget(button.dataset.domain);
+  });
 
   function alert(message) {
     const {shown} = views[active];
     get('alert').textContent = message; get('alert').hidden = !message;
     if (!shown && message) get('summary').textContent = message;
+  }
+  function showAnalysis(shown, disabled) {
+    const detail = active === 'detail' && !targetPicker && shown;
+    const stats = detail && shown.analysis;
+    get('analysis').hidden = !stats;
+    get('analysis-note').hidden = !detail || Boolean(stats);
+    get('detail-table').classList.toggle('bp-analyzed', Boolean(stats));
+    if (!stats) return;
+    function fill(id, label, counts, selected) {
+      const select = get(id);
+      const choices = Object.entries(counts).filter(([,count]) => count > 0);
+      // 当手动标记或查询范围变化令已选分类归零，仍显示该条件以便取消。
+      if (selected && !counts[selected]) choices.push([selected,0]);
+      select.replaceChildren(new Option(label,''), ...choices.map(([value,count])=>new Option(value+' · '+count,value)));
+      select.value = selected;
+      select.disabled = disabled;
+    }
+    fill('channel-category','全部外链类型',stats.categoryCounts,shown.channelCategory);
+    fill('channel-action','全部复用建议',stats.actionCounts,shown.channelAction);
+    get('auto-reusable').checked = shown.autoReusable;
+    get('auto-reusable').disabled = disabled;
+    get('clear-analysis').disabled = disabled || !hasAnalysisFilter(shown);
+    get('analysis-count').textContent = `分析筛选前 ${stats.total} 条，建议复用 ${stats.autoCount} 条`;
   }
   function controls() {
     const {shown, stale} = views[active];
@@ -49,7 +83,7 @@
     const picking = !isSites && Boolean(targetPicker);
     get('target-picker').hidden = !picking;
     get('pager').hidden = picking;
-    for (const id of ['kind','query','find','reusable-label','export']) get(id).hidden = isSites;
+    for (const id of ['query','find','reusable-label','export']) get(id).hidden = isSites;
     get('common-label').hidden = !isSites;
     get('dr-credit').hidden = isSites || picking || !shown?.rows.length;
     get('common').checked = views.sites.shown?.minDomains === 2;
@@ -60,7 +94,10 @@
     }
     const singleFlight = Boolean(busy);
     const dependent = picking || !shown || stale || reading || singleFlight;
-    get('kind').disabled = singleFlight || initialLoading;
+    get('retry-unfiltered').hidden = isSites || picking || !stale || reading || singleFlight ||
+      !hasAnalysisFilter(views.detail.last);
+    showAnalysis(shown, dependent);
+    showRecent();
     for (const id of ['find','refresh']) get(id).disabled = singleFlight || initialLoading;
     for (const id of ['sort','sort-dr','reusable','history']) get(id).disabled = dependent;
     get('export').disabled = dependent || !shown?.total;
@@ -74,7 +111,12 @@
   }
   function queryBody(query, limit = 100) {
     return {
-      ...(query.q ? {[query.kind]:query.q} : {}), ...(query.run ? {runId:query.run} : {}),
+      analyze:true,
+      ...(query.analysisRevision != null ? {analysisRevision:query.analysisRevision} : {}),
+      ...(query.channelCategory ? {channelCategory:query.channelCategory} : {}),
+      ...(query.channelAction ? {channelAction:query.channelAction} : {}),
+      ...(query.autoReusable ? {autoReusable:true} : {}),
+      ...(query.q ? {domain:query.q} : {}), ...(query.run ? {runId:query.run} : {}),
       ...(query.order ? {firstSeenOrder:query.order} : {}), onlyReusable:query.reusable,
       ...(query.drOrder ? {drOrder:query.drOrder} : {}), ...(query.drRevision ? {drRevision:query.drRevision} : {}),
       offset:query.offset, limit, ...(query.through != null ? {through:query.through} : {}),
@@ -97,12 +139,21 @@
     }
     return result;
   }
-  function validateRows(result) {
+  function validateRows(result, query) {
     if (!Array.isArray(result.items) || !Number.isSafeInteger(result.total) || result.total < 0 ||
         !Number.isSafeInteger(result.through) || result.through < 0 || !Number.isSafeInteger(result.sourceDomainCount) || result.sourceDomainCount < 0 ||
         typeof result.reusableRevision !== 'string' || !/^[a-f0-9]{64}$/.test(result.reusableRevision) ||
         result.items.some(row => !row || typeof row.sourceUrl !== 'string' || typeof row.targetUrl !== 'string' || typeof row.sourceSite !== 'string' || typeof row.reusable !== 'boolean')) {
       throw Error('本机服务回包无效');
+    }
+    const stats = result.analysis;
+    if (!stats && hasAnalysisFilter(query)) throw Error('本机服务不支持分析筛选，请重启服务或清除筛选。');
+    if (query.analysisRevision != null && query.analysisRevision !== stats?.revision) {
+      throw Error('外链分析已更新，请刷新后重试');
+    }
+    if (stats && (!Number.isSafeInteger(stats.total) || !Number.isSafeInteger(stats.autoCount) ||
+        !stats.actionCounts || !stats.categoryCounts || result.items.some(row=>typeof row.autoReusable !== 'boolean'))) {
+      throw Error('外链分析数据无效，请刷新');
     }
     return result;
   }
@@ -117,7 +168,8 @@
     return result;
   }
   const fresh = query => Object.hasOwn(query,'minDomains') ? {minDomains:query.minDomains, offset:query.offset} :
-    {kind:query.kind, q:query.q, run:query.run, reusable:query.reusable,
+    {q:query.q, run:query.run, reusable:query.reusable,
+      channelCategory:query.channelCategory, channelAction:query.channelAction, autoReusable:query.autoReusable,
       order:query.order, drOrder:query.drOrder, offset:query.offset};
   function canonical(view, query) {
     const search = new URLSearchParams();
@@ -127,12 +179,12 @@
       if (query.offset) search.set('page',String(query.offset/100+1));
       return location.pathname + '?' + search;
     }
-    if (query.q) {
-      if (query.kind !== 'domain') search.set('kind', query.kind);
-      search.set('q',query.q);
-    }
+    if (query.q) search.set('q',query.q);
     if (query.run) search.set('run',query.run);
     if (query.reusable) search.set('reusable','1');
+    if (query.channelCategory) search.set('channelCategory',query.channelCategory);
+    if (query.channelAction) search.set('channelAction',query.channelAction);
+    if (query.autoReusable) search.set('autoReusable','1');
     if (query.order) search.set('order',query.order);
     if (query.drOrder) search.set('dr',query.drOrder);
     if (query.offset && !query.drOrder) search.set('page',String(query.offset/100+1));
@@ -144,7 +196,7 @@
     anchor.target = '_blank'; anchor.rel = 'noopener noreferrer'; return anchor;
   }
   function renderShown(scroll) {
-    const {shown, stale} = views[active];
+    const {shown} = views[active];
     if (!shown) {
       get('summary').textContent = '正在读取…'; get('range').textContent = '';
       get('run').hidden = true; get('empty').hidden = true;
@@ -156,33 +208,23 @@
       const cell = content => { const td = node('td'); td.append(content); tr.append(td); return td; };
       cell(node('span', shown.offset + index + 1)).className = 'bp-number-cell';
       if (active === 'sites') {
-        const site = node('button', row.sourceSite, 'bl-source'); site.type = 'button';
-        site.addEventListener('click', () => {
-          if (reading || views.sites.stale || busy) return;
-          draft = {kind:'sourceSite', q:row.sourceSite}; get('kind').value = draft.kind; get('query').value = draft.q;
-          active = 'detail'; read('detail',{...defaults, ...draft});
-        });
-        cell(site); cell(node('span', row.targetDomainCount)); cell(node('span', row.targetDomains.join('、')));
+        cell(node('span', row.sourceSite)); cell(node('span', row.targetDomainCount)); cell(node('span', row.targetDomains.join('、')));
         for (const key of ['linkCount','sourcePageCount','reusablePageCount']) cell(node('span', row[key]));
         fragment.append(tr); return;
       }
       const source = cell(link(row.sourceUrl));
-      const reuse = node('button', row.reusable ? '可复用 ✓' : '可复用', 'btn bl-reuse');
+      const reuse = node('button', row.reusable ? '已手动标记 ✓' : '手动标记可复用', 'btn bl-reuse');
       reuse.type = 'button'; reuse.setAttribute('aria-pressed',String(row.reusable));
       // 使用存储原值；浏览器的 anchor.href 会规范化大小写和默认端口。
       reuse.addEventListener('click', () => mark(row)); source.append(reuse);
+      if (shown.analysis) {
+        const channel = node('td', null, 'bp-analysis-cell');
+        channel.innerHTML = channelHTML(row);
+        tr.append(channel);
+      }
       cell(node('span', row.pageAs ?? '—')).className = 'bp-number-cell';
       const hasScore = Number.isFinite(row.sourceDr);
-      const site = node('button', hasScore ? row.sourceDr : '—', 'bl-source num');
-      site.type = 'button';
-      site.title = `查看 ${row.sourceSite} 的来源外链`;
-      site.setAttribute('aria-label', `DR4 ${hasScore ? row.sourceDr : '暂无'}，${site.title}`);
-      site.addEventListener('click', () => {
-        if (reading || stale || busy) return;
-        draft = {kind:'sourceSite', q:row.sourceSite}; get('kind').value = draft.kind; get('query').value = draft.q;
-        read('detail',{...fresh(shown), ...draft, run:'', offset:0});
-      });
-      cell(site);
+      cell(node('span', hasScore ? row.sourceDr : '—', 'num'));
       const title = cell(node('span', row.sourceTitle || '—'));
       title.append(node('span', row.sourceSite, 'bp-source-site'));
       cell(node('span', row.anchorText || '—'));
@@ -198,7 +240,7 @@
       get('run').hidden = true;
       get('range').textContent = `第 ${shown.total ? shown.offset+1 : 0}–${Math.min(shown.offset+100,shown.total)} 个 / 共 ${shown.total} 个来源网站 · 第 ${shown.total ? shown.offset/100+1 : 1} / ${Math.max(1,Math.ceil(shown.total/100))} 页`;
     } else {
-      get('summary').textContent = `${shown.q ? kinds[shown.kind] + ' ' + shown.q : '全部'} · ${shown.run ? '本次原始记录' : '历史汇总（去重）'} · ${shown.total} 条外链 · ${shown.targetDomains} 个目标域名`;
+      get('summary').textContent = `${shown.q ? '目标域名 ' + shown.q : '全部'} · ${shown.run ? '本次原始记录' : '历史汇总（去重）'} · ${shown.total} 条外链 · ${shown.targetDomains} 个目标域名`;
       get('run').hidden = !shown.run;
       get('range').textContent = `第 ${shown.total ? shown.offset+1 : 0}–${Math.min(shown.offset+100,shown.total)} 条 / 共 ${shown.total} 条 · 第 ${shown.total ? shown.offset/100+1 : 1} / ${Math.max(1,Math.ceil(shown.total/100))} 页`;
       for (const [id, order] of [['sort', shown.order], ['sort-dr', shown.drOrder]]) {
@@ -211,11 +253,11 @@
     wrap.scrollTop = scroll ? 0 : position;
   }
   function selectTarget(domain) {
-    if (reading || busy || active !== 'detail' || !targetPicker) return;
+    if (initialLoading || busy || active !== 'detail') return;
     const {shown} = views.detail;
     if (shown) history.replaceState(null, '', canonical('detail', shown));
-    draft = {kind:'domain', q:domain}; get('kind').value = draft.kind; get('query').value = draft.q;
-    read('detail',{...fresh(shown || defaults), ...draft, run:'', reusable:false, offset:0});
+    get('query').value = domain;
+    read('detail',{...defaults, q:domain}, {rememberTarget:true});
   }
   async function lookupTargets(query) {
     const seq = ++readSeq;
@@ -243,7 +285,7 @@
       }
     }
   }
-  async function read(view, query, {scroll = true, afterMark = false} = {}) {
+  async function read(view, query, {scroll = true, afterMark = false, rememberTarget = false} = {}) {
     if (view === 'detail') targetPicker = null;
     const seq = ++readSeq;
     const state = views[view];
@@ -251,7 +293,8 @@
     const load = current => view === 'sites' ? request('sites',{
       minDomains:current.minDomains, offset:current.offset, limit:100,
       ...(current.through != null ? {through:current.through} : {}),
-    }).then(validateSites) : request('rows',queryBody(current)).then(validateRows).then(result => {
+    }).then(validateSites) : request('rows',queryBody(current)).then(result => {
+      validateRows(result, current);
       verifyDrRevision(result, current);
       return result;
     });
@@ -259,19 +302,26 @@
       let current = {...query};
       let result = await load(current);
       if (seq !== readSeq) return;
+      if (rememberTarget) {
+        await recent.remember(current.q);
+        if (seq !== readSeq) return;
+      }
       while (current.offset > 0 && current.offset >= result.total) {
         current.offset = Math.max(0,Math.ceil(result.total/100)-1)*100;
         current.drRevision = result.drRevision;
+        current.analysisRevision = result.analysis?.revision;
         state.last = {...current};
         result = await load(current);
         if (seq !== readSeq) return;
       }
-      state.shown = {...fresh(current), through:result.through, revision:result.reusableRevision, drRevision:result.drRevision,
+      state.shown = {...fresh(current), analysis:result.analysis, analysisRevision:result.analysis?.revision,
+        through:result.through, revision:result.reusableRevision, drRevision:result.drRevision,
         rows:result.items, total:result.total, targetDomains:result.sourceDomainCount};
       state.stale = false; renderShown(scroll);
       history.replaceState(null,'',canonical(view,state.shown));
     } catch (error) {
       if (seq !== readSeq) return;
+      if (rememberTarget && error.status === 400 && error.message === '域名后缀无效') return lookupTargets(query.q);
       state.stale = true;
       alert(view === 'sites' && error.status === 404 ? '本机服务版本较旧，不支持来源网站汇总，请重启本机服务后点刷新' :
         afterMark ? '已更改标记，但列表刷新失败，请点刷新' : state.shown ? '读取失败，保留上次结果：' + error.message : error.status === 400 ? '查询条件无效：' + error.message : error.message);
@@ -308,14 +358,14 @@
       const chunks = ['\uFEFF' + columns.map(([,label]) => label).join(',') + '\r\n'];
       let start = 0, expected;
       do {
-        const result = validateRows(await request('rows',queryBody({...snap, offset:start},500)));
+        const result = validateRows(await request('rows',queryBody({...snap, offset:start},500)), snap);
         verifyDrRevision(result, snap);
         expected ??= result.total;
-        if (result.through !== snap.through || result.reusableRevision !== snap.revision ||
+        if (Boolean(result.analysis)!==Boolean(snap.analysis) || result.through !== snap.through || result.reusableRevision !== snap.revision ||
             result.total !== expected || result.total !== snap.total || (!result.items.length && start < expected)) {
           throw Error('导出范围发生变化，请重试');
         }
-        chunks.push(...result.items.map(row => columns.map(([key]) => csvCell(key === 'reusable' ? (row[key] ? 1 : 0) : row[key])).join(',') + '\r\n'));
+        chunks.push(...result.items.map(row => columns.map(([key]) => csvCell(csvValue(row,key))).join(',') + '\r\n'));
         start += result.items.length;
       } while (start < expected);
       const url = URL.createObjectURL(new Blob(chunks,{type:'text/csv;charset=utf-8'}));
@@ -324,13 +374,12 @@
     } catch (error) { views.detail.stale = true; alert(error.message); }
     finally { busy = ''; controls(); }
   }
-  get('query').addEventListener('input', () => { draft.q = get('query').value; });
-  get('kind').addEventListener('change', () => { draft.kind = get('kind').value; });
   get('form').addEventListener('submit', event => {
     event.preventDefault(); if (active !== 'detail' || busy || initialLoading) return;
-    const query = draft.q.trim();
-    if (draft.kind === 'domain') lookupTargets(query);
-    else read('detail',{...fresh(views.detail.shown || defaults), kind:draft.kind, q:query, run:'', offset:0});
+    const query = get('query').value.trim();
+    const domain = targetHost(query);
+    if (domain) selectTarget(domain);
+    else lookupTargets(query);
   });
   get('refresh').addEventListener('click', () => {
     if (!busy && !initialLoading) {
@@ -348,6 +397,21 @@
   get('reusable').addEventListener('change', () => {
     const {shown, stale} = views.detail;
     if (active === 'detail' && shown && !reading && !stale && !busy) read('detail',{...fresh(shown), reusable:!shown.reusable, offset:0});
+  });
+  function changeAnalysis(patch) {
+    const {shown, stale} = views.detail;
+    if (active === 'detail' && shown?.analysis && !reading && !stale && !busy && !targetPicker) {
+      read('detail',{...fresh(shown),...patch,offset:0});
+    }
+  }
+  get('channel-category').addEventListener('change', e=>changeAnalysis({channelCategory:e.target.value}));
+  get('channel-action').addEventListener('change', e=>changeAnalysis({channelAction:e.target.value}));
+  get('auto-reusable').addEventListener('change', e=>changeAnalysis({autoReusable:e.target.checked}));
+  get('clear-analysis').addEventListener('click', ()=>changeAnalysis(noAnalysisFilters));
+  get('retry-unfiltered').addEventListener('click', ()=>{
+    if (active === 'detail' && !reading && !busy) {
+      read('detail',{...fresh(views.detail.last), ...noAnalysisFilters, offset:0});
+    }
   });
   for (const [id, key] of [['sort','order'],['sort-dr','drOrder']]) get(id).addEventListener('click', () => {
     const {shown, stale} = views.detail;
@@ -373,6 +437,6 @@
     wrap.scrollTop = 0;
   });
   get('export').addEventListener('click',exportCsv);
-  if (active === 'detail' && initial.kind === 'domain' && params.get('match') === 'contains') lookupTargets(initial.q);
+  if (active === 'detail' && params.get('match') === 'contains') lookupTargets(targetQuery);
   else read(active,views[active].last);
 })();

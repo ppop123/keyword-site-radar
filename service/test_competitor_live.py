@@ -6,6 +6,28 @@ from unittest.mock import patch
 import competitor_live as live
 
 class ProviderTests(unittest.TestCase):
+    def test_www_label_is_not_the_hosting_platform_brand(self):
+        self.assertEqual(live.public_query('convert pdf pages', 'www.pages.dev'), 'convert pdf pages')
+        self.assertEqual(live.public_query('paperbox editor', 'www.paperbox.com'), '')
+
+    def test_www_competitor_targets_and_returned_aliases(self):
+        def send(path, body, credentials):
+            items = []
+            if path == live.SERP:
+                items = [{'domain':host,'keywords_positions':{'generate videos':[rank]}}
+                         for rank,host in enumerate(('www.pages.dev','www.rival.org','www.site.com',
+                                                     'www.support.helpdesk.org'),1)]
+            if path == live.BULK:
+                self.assertEqual(body['targets'],['www.pages.dev','rival.org'])
+                items = [{'target':host,'metrics':{'organic':[{'year':2025,'month':1,'etv':value}]}}
+                         for host,value in [('pages.dev',999),(42,100),('www.pages.dev',17),
+                                            ('blog.rival.org',300),('www.rival.org',23)]]
+            return {'status_code':20000,'cost':0.01,'tasks':[{'status_code':20000,'result':[{'items':items}]}]}
+        with patch.object(live,'request',side_effect=send):
+            result = live.discover('site.com',['generate videos'],True,day=dt.date(2025,4,15),credentials={'state':'ready'})
+        self.assertEqual([(item['domain'],item['visits']) for item in result['traffic']],
+                         [('www.pages.dev',17),('rival.org',23)])
+
     def test_generic_labels_keep_task_queries_but_not_brand_navigation(self):
         for label in ('pdf', 'photo', 'image', 'video', 'audio', 'editor', 'tools', 'text', 'ai'):
             with self.subTest(label=label):

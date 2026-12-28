@@ -48,6 +48,60 @@ class ConfigFixture(unittest.TestCase):
 
 
 class ConfigTests(ConfigFixture):
+    def test_volume_is_disabled_by_default_and_independent_of_paid_kd_and_competitors(self):
+        def verify(kd_enabled, competitor, volume):
+            public = apiconfig.state()['dataforseo']
+            self.assertNotIn('fixture-password', json.dumps(public))
+            for flag, state, kwargs, enabled in (
+                ('enabled', 'state', {}, kd_enabled),
+                ('competitorEnabled', 'competitorState', {'competitors':True}, competitor),
+                ('volumeEnabled', 'volumeState', {'volumes':True}, volume),
+            ):
+                private = apiconfig.dataforseo(**kwargs)
+                self.assertIs(public[flag], enabled)
+                self.assertEqual(public[state], 'ready' if enabled else 'disabled')
+                self.assertEqual(private['state'], public[state])
+                self.assertEqual(private['password'], 'fixture-password' if enabled else None)
+
+        verify(False, False, False)
+        self.save('dataforseo', 0, competitorEnabled=True, login='fixture-login', password='fixture-password')
+        self.assertNotIn('volumeEnabled', json.loads(self.path.read_text())['providers']['dataforseo'])
+        verify(True, True, False)
+        saved = self.save('dataforseo', 1, enabled=False, competitorEnabled=False, volumeEnabled=True)
+        self.assertEqual(saved, apiconfig.state())
+        verify(False, False, True)
+        self.assertIsNone(kd.credentials())
+        self.save('dataforseo', 2, password='')
+        verify(True, False, True)
+        self.save('dataforseo', 3, competitorEnabled=True, volumeEnabled=False)
+        verify(True, True, False)
+
+    def test_volume_only_test_connection_uses_account_probe_without_saving(self):
+        draft = dict(provider='dataforseo', rev=0, enabled=False, volumeEnabled=True)
+        with patch.object(apiconfig, '_probe', return_value=({}, {'result':'auth_failed'})) as probe:
+            self.assertEqual(apiconfig.check(draft)['result'], 'missing')
+            probe.assert_not_called()
+            draft.update(login='fixture-login', password='fixture-password')
+            self.assertEqual(apiconfig.check(draft)['result'], 'auth_failed')
+            probe.assert_called_once()
+            self.assertEqual(probe.call_args.args[:2], ('dataforseo', apiconfig.DATAFORSEO_CHECK_URL))
+            self.assertFalse(self.path.exists())
+
+    def test_volume_invalid_flags_fail_closed(self):
+        for bad in ('true', 1, None):
+            with self.assertRaises(apiconfig.ConfigError):
+                self.save('dataforseo', 0, enabled=False, volumeEnabled=bad)
+        with self.assertRaises(apiconfig.ConfigError):
+            self.save('typesafe', 0, volumeEnabled=True)
+        self.assertFalse(self.path.exists())
+        saved = self.save('dataforseo', 0, enabled=False, volumeEnabled=True)
+        self.assertEqual(saved['dataforseo']['volumeState'], 'missing')
+        data = json.loads(self.path.read_text())
+        data['providers']['dataforseo']['volumeEnabled'] = 1
+        self.path.write_text(json.dumps(data))
+        self.assertEqual(apiconfig.state()['dataforseo']['volumeState'], 'config_error')
+        self.assertIsNone(apiconfig.dataforseo(volumes=True)['password'])
+
     def test_ahrefs_key_is_local_optional_and_not_exposed(self):
         os.environ['AHREFS_API_KEY'] = 'ambient-key'
         self.assertIsNone(apiconfig.ahrefs()['key'])

@@ -21,5 +21,24 @@ window.CompetitorPanel = (() => {
     try { await CompetitorSync.sync(); }
     catch (e) { console.warn('竞对同步稍后重试', e.message); }
   });
-  return {render, handoff};
+  // 每次过滤后绑定完整结果。切换视图时用这份名单，避免后台刷新改变提交范围。
+  function bindBatch(container, source, domains, label='全部加入竞对') {
+    if (!container) return;
+    let button = container.querySelector('[data-act="watch-many"]');
+    if (!button) {
+      button = document.createElement('button');
+      button.className = 'row-action';
+      button.type = 'button';
+      button.dataset.act = 'watch-many';
+      button.textContent = label;
+      container.append(button);
+    }
+    button.disabled = !domains.length;
+    button.title = `把${source}筛选出的 ${domains.length} 个域名加入选定站点的竞对`;
+    button.onclick = () => {
+      setView('watch');
+      handoff({source, domains});
+    };
+  }
+  return {render, handoff, bindBatch};
 })();

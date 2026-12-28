@@ -21,7 +21,7 @@
     <header class="module-header">
       <h1>找词</h1>
       <div class="tabs" id="quick">
-        <button data-key="all">全部</button><button data-key="today">今日新增</button>
+        <button data-key="all">全部</button><button data-key="today" title="按本机首次收录日期">今日入库</button>
         <button data-key="favorite">收藏</button><button data-key="ignored">已忽略</button>
         <button data-key="archive" title="此前见过、本次未采到">历史</button>
       </div>
@@ -32,17 +32,62 @@
       <select id="dir" aria-label="方向"><option value="">全部方向</option></select>
       <select id="group" aria-label="榜单"><option value="">全部榜单</option></select>
       <select id="type" aria-label="类型"><option value="">全部类型</option></select>
-      <select id="trend" aria-label="走势"><option value="">全部走势</option></select>
+      <select id="trend" aria-label="Web.Cafe 走势标签"><option value="">全部走势标签</option></select>
       <select id="verdict" aria-label="判断"><option value="">全部判断</option></select>
       <button id="reset">重置</button>
     </section>
+    <section id="word-focus" aria-label="创作方向与月搜索量"></section>
+    <section id="signals" aria-label="按日期和热度变化筛选">
+      <div id="presets" class="signal-group" aria-label="快捷筛选"></div>
+      <div class="signal-group">
+        <label for="dateField">Google Trends</label>
+        <select id="dateField" aria-label="Google Trends 日期类型">
+          <option value="appearDate">首次出现</option><option value="burstDate">爆发日</option>
+        </select>
+        <select id="range" aria-label="日期范围（北京时间）">
+          <option value="all">全部日期</option><option value="today">今天</option>
+          <option value="7">近 7 天</option><option value="30">近 30 天</option><option value="90">近 90 天</option>
+          <option value="custom">自定义日期</option><option value="unknown">日期未知</option>
+        </select>
+        <span id="dateRange" hidden>
+          <input id="from" type="date" aria-label="开始日期（含）"> 至
+          <input id="to" type="date" aria-label="结束日期（含）">
+        </span>
+      </div>
+      <div class="signal-group">
+        <select id="metric" aria-label="变化指标">
+          <option value="week">Web.Cafe 近 7 天</option>
+          <option value="growth">本机较上次</option>
+        </select>
+        <select id="change" aria-label="变化方向">
+          <option value="all">全部变化</option><option value="rise">上涨</option>
+          <option value="flat">持平</option><option value="fall">下降</option>
+          <option value="zero">从 0 起量</option><option value="unknown">变化未知</option>
+        </select>
+        <span id="changeRange" title="按百分数筛选，下降填负数">
+          <input id="minChange" type="number" step="any" placeholder="最低" aria-label="最小变化百分比">% 至
+          <input id="maxChange" type="number" step="any" placeholder="最高" aria-label="最大变化百分比">%
+        </span>
+      </div>
+      <div class="signal-group">
+        <label for="minHeat">热度 ≥</label>
+        <input id="minHeat" type="number" step="any" min="0" aria-label="最低热度（GPTs 倍数）" placeholder="不限">× GPTs
+        <select id="shape" aria-label="多点走势"></select>
+        <label class="check-label"><input id="fresh" type="checkbox">仅近 7 天采样</label>
+      </div>
+    </section>
+    <div id="signalError" role="alert"></div>
+    <div id="signalInfo" class="muted"></div>
     <div id="message" role="status"></div>
     <div class="table-wrap">
       <table>
         <thead><tr>
-          <th>序号</th><th>关键词</th><th>需求说明</th><th>方向与标签</th>
+          <th>序号</th><th>关键词</th><th><button data-sort="volume">月搜索量</button></th><th>需求说明</th><th>方向与标签</th>
+          <th><button data-sort="appearDate">首次出现</button></th>
+          <th><button data-sort="burstDate">爆发日</button></th>
           <th><button data-sort="gpts">热度÷GPTs</button></th>
-          <th title="与上次采到该词相比"><button data-sort="growth">增长</button></th>
+          <th title="Web.Cafe 记录的近 7 天变化"><button data-sort="week">采样时近 7 天</button></th>
+          <th title="与上次采到该词相比，热度÷GPTs 的变化"><button data-sort="growth">较上次</button></th>
           <th>操作</th>
         </tr></thead>
         <tbody id="rows"></tbody>

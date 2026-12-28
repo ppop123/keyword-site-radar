@@ -14,6 +14,9 @@ import zlib
 from concurrent.futures import ThreadPoolExecutor
 from html import unescape
 from pathlib import Path
+from urllib.parse import urlsplit
+
+from site_domains import same_site, without_www
 
 ROOT = Path(__file__).resolve().parent.parent
 VAR = runtime.DATA_DIR
@@ -81,8 +84,7 @@ def today():
 def norm_domain(d):
     d = str(d or "").strip().lower()
     d = re.sub(r"^[a-z]+://", "", d).split("/")[0].split(":")[0].rstrip(".")
-    d = re.sub(r"^www\.", "", d)
-    return d if re.fullmatch(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", d) else ""
+    return without_www(d) if re.fullmatch(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}", d) else ""
 
 
 def edit(db, op, **a):
@@ -162,15 +164,15 @@ def snapshot(db, domain, day, r):
         db.commit()
         return None  # 保留今天早些时候的成功快照，并单独报告最新一次的失败
     errors = errors[:20]
-    prev_urls = _unpack(prev[1]) if prev else {}
+    prev_urls = sitemap.site_pages(_unpack(prev[1]), domain) if prev else {}
     if urls and incomplete:
-        carry = _unpack(same[0]) if same and same[1] else prev_urls
+        carry = sitemap.site_pages(_unpack(same[0]), domain) if same and same[1] else prev_urls
         urls = {**{u: m for u, m in carry.items() if u not in urls}, **urls}
     db.execute("INSERT OR REPLACE INTO watch_snap VALUES (?,?,?,?,?,?,?,?)",
                (domain, day, int(time.time()), len(urls), len(r.get("sitemaps") or []), int(bool(r.get("truncated"))),
                 json.dumps(errors, ensure_ascii=False), _pack(urls)))
     change = None
-    if prev and urls:
+    if prev_urls and urls:
         d = sitemap.diff(prev_urls, urls)
         sec = sitemap.sections(d["added"])
         change = (domain, day, prev[0], len(d["added"]), len(d["removed"]), len(d["relastmod"]),
@@ -200,8 +202,14 @@ def pick_for_titles(added, n=TITLES_PER_DOMAIN):
 
 
 def _same_page(a, b):
-    k = lambda u: re.sub(r"^https?://(www\.)?", "", u).rstrip("/")
-    return k(a) == k(b)
+    def key(url):
+        parts = urlsplit(url.rstrip("/"))
+        host = without_www((parts.hostname or "").rstrip("."))
+        port = parts.port
+        if port == {'https':443, 'http':80}.get(parts.scheme):
+            port = None
+        return host, port, parts.path, parts.query, parts.fragment
+    return key(a) == key(b)
 
 
 def fetch_title(url, timeout=10):
@@ -281,11 +289,15 @@ def collect_sitemaps(domain):
     except (ValueError, OSError) as e:
         print('站点地图地址缓存读取失败', type(e).__name__, file=sys.stderr)
         saved = {}
+    def belongs(key):
+        return key == host or (key.endswith('.'+host) and same_site(host, key))
+
     addresses = {k:v for k,v in (saved.items() if isinstance(saved,dict) else [])
-                 if (k == host or k.endswith('.'+host)) and isinstance(v,dict)
+                 if belongs(k) and isinstance(v,dict)
                  and isinstance(v.get('ip'),str) and type(v.get('at')) is int and 0 <= time.time()-v['at'] < 7*86400}
     result = sitemap.collect(domain, user_agent=UA, addresses=addresses)
-    current = {k:v for k,v in addresses.items() if k == host or k.endswith('.'+host)}
+    result = {**result, 'urls':sitemap.site_pages(result['urls'], host)}
+    current = {k:v for k,v in addresses.items() if belongs(k)}
     if result['urls'] and current and current != saved:
         try:
             path.parent.mkdir(parents=True, exist_ok=True)

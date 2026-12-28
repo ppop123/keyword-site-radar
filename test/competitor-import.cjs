@@ -4,8 +4,9 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const path = require('node:path');
 const vm = require('node:vm');
-const file = path.join(__dirname, '../extension/competitor-import.js');
-const {parse} = vm.runInNewContext(fs.readFileSync(file,'utf8')+'\nCompetitorImport',
+const scripts=['report-suffixes.js','report-links.js','competitor-import.js']
+  .map(f=>fs.readFileSync(path.join(__dirname,'../extension',f),'utf8')).join('\n');
+const {parse} = vm.runInNewContext(scripts+'\nCompetitorImport',
   {URL, TextEncoder, crypto:require('node:crypto').webcrypto});
 const defaults = {source:'ahrefs',domain:'www.Example.com',date:'2026-04-30',country:'US'};
 const read = async (text, options=defaults) => structuredClone(await parse(text,options));
@@ -32,6 +33,20 @@ test('Semrush: no inference of visits, date or brand from per-keyword metrics an
   assert.equal(report.domain,'blog.example.com');
   assert.deepEqual(report.rows,[{keyword:'desk',position:15,url:'https://blog.example.com/desk'}]);
   await assert.rejects(read(text,{...defaults,date:''}),/日期/);
+});
+
+test('CSV keeps independent www sites separate and strips only genuine aliases',async()=>{
+  const header='domain,keyword,position,url\n';
+  const hosts=['www.pages.dev','pages.dev','www.co.uk','www.com','www.docs.example.com','docs.example.com'];
+  const out=await read(header+hosts.map((h,i)=>h+',term'+i+',1,https://'+h+'/p').join('\n'));
+  assert.deepEqual(out.reports.map(r=>r.domain),['www.pages.dev','pages.dev','www.co.uk','www.com','docs.example.com']);
+  assert.equal(out.reports.at(-1).rows.length,2);
+  const repeated=await read(header+'www.www.example.com,x,1,https://www.example.com/p\nwww.www.pages.dev,y,2,https://www.pages.dev/y');
+  assert.deepEqual(repeated.reports.map(r=>r.domain),['example.com','www.pages.dev']);
+  const visits=await read('domain,month,organic_visits\nwww.pages.dev,2026-01,15\npages.dev,2026-01,45');
+  assert.deepEqual(visits.traffic.map(r=>r.domain),['www.pages.dev','pages.dev']);
+  await assert.rejects(read(header+'pages.dev,term,1,https://www.pages.dev/p'),/不属于指定域名/);
+  await assert.rejects(read(header+'www.pages.dev,term,1,https://other.pages.dev/p'),/不属于指定域名/);
 });
 
 test('reports split by date, source, domain and market; hash ignores row order and changes with ranking',async()=>{

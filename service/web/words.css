@@ -1,18 +1,33 @@
 .main-nav [aria-current] { color: var(--accent); background: var(--accent-soft); font-weight: 600; border-radius: 4px; }
-.module-header, #filters, footer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 16px; }
+.module-header, #filters, #signals, footer { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 8px 16px; }
 #time, #total, .muted { font-size: 12px; color: var(--ink2); }
 #time { margin-inline-start: auto; }
 #filters input { flex: 1; max-width: 420px; }
+#signals { padding-top: 0; column-gap: 18px; }
+#presets button[aria-pressed=true] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.signal-group, #changeRange, #dateRange { display: flex; align-items: center; gap: 6px; }
+.signal-group { flex-wrap: wrap; max-width: 100%; }
+#signals select { padding-inline: 6px; }
+#signals input:not([type="checkbox"]) { border: 1px solid var(--line); border-radius: 4px; background: var(--bg); height: 30px; padding: 3px 6px; min-width: 0; }
+#signals input[type="number"] { width: 76px; }
+#signals #minHeat { width: 68px; }
+#signalInfo:not(:empty), #signalError:not(:empty) { padding: 0 16px 8px; }
+#signalError, .warning { color: var(--err-ink); }
 #message:not(:empty) { padding: 10px 16px; background: var(--sub); }
-table { min-width: 936px; font-variant-numeric: tabular-nums; }
-th:first-child { width: 68px; }
+.table-wrap table { min-width: 1250px; font-variant-numeric: tabular-nums; }
+th:first-child { width: 54px; }
 th:first-child, td:first-child { white-space: nowrap; color: var(--ink2); }
 td:first-child { font-size: 12px; }
-th:nth-child(2) { width: 23%; }
-th:nth-child(4) { width: 18%; }
-th:nth-child(5) { width: 114px; }
-th:nth-child(6) { width: 92px; }
-th:last-child { width: 128px; }
+th:nth-child(2) { width: 16%; }
+th:nth-child(3) { width: 98px; text-align: right; }
+th:nth-child(5) { width: 11%; }
+th:nth-child(6), th:nth-child(7) { width: 100px; }
+th:nth-child(8) { width: 112px; }
+th:nth-child(9) { width: 128px; }
+th:nth-child(10) { width: 96px; }
+.wf-amount { text-align: right; white-space: nowrap; font-weight: 500; }
+th:last-child { width: 118px; }
+th[aria-sort] { padding-inline: 4px; }
 th button, td button { padding: 2px 5px; border-color: transparent; background: none; color: var(--ink2); }
 td button:hover, button[aria-pressed="true"], th button[aria-pressed="true"] { color: var(--accent); }
 td .links, td .muted { display: block; margin-top: 4px; }
@@ -31,6 +46,28 @@ footer { border-top: 1px solid var(--line); justify-content: flex-end; }
   #filters { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
   #filters input { grid-column: 1 / -1; max-width: none; }
   #filters select, footer select { min-width: 0; padding-inline: 5px; }
+  #signals { column-gap: 8px; }
+  #signals, #filters { padding-inline: 10px; }
+  #dateRange, #changeRange { max-width: 100%; }
+  #dateRange input { flex: 1; }
   footer { padding-inline: 10px; gap: 5px; }
   footer button { padding-inline: 7px; }
+}
+
+#word-focus, .wf-tabs, .wf-fields, .wf-custom, .wf-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+#word-focus { padding: 3px 16px 10px; column-gap: 12px; }
+#word-focus button, #word-focus select { padding: 4px 7px; }
+.wf-tabs button[aria-pressed=true] { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+.wf-tabs span { font-size: 12px; font-variant-numeric: tabular-nums; }
+.wf-custom input { border: 1px solid var(--line2); background: var(--bg); width: 90px; min-width: 0; height: 30px; border-radius: 4px; padding: 3px 6px; }
+.wf-tools button { border-color: transparent; color: var(--ink2); }
+.wf-tools button[aria-pressed=true] { font-weight: 600; background: var(--accent-soft); }
+.wf-source { min-width: 0; color: var(--ink2); font-size: 12px; }
+.wf-source[open] { flex-basis: 100%; }
+.wf-help { line-height: 1.6; padding: 6px 10px; background: var(--sub); border-radius: 4px; overflow-wrap: anywhere; }
+.wf-help button { margin-top: 4px; }
+@media (max-width: 768px) {
+  #word-focus { padding-inline:10px; }
+  .wf-tabs, .wf-fields { width:100%; }
+  .wf-tabs button, .wf-fields select { flex:auto; min-width:0; }
 }

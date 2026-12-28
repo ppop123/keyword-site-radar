@@ -5,13 +5,66 @@
     ['firstSeenDate','首次发现日期（UTC）'],['firstSeenTs','首次发现时间戳'],['firstSeenText','首次发现原文'],['sourceHost','来源主机'],['sourceSite','来源网站'],
     ['reusable','可复用'],['targetHost','目标主机'],['redirectUrl','跳转 URL'],['redirectCode','跳转状态码'],['capture','采集 ID'],['capturedAt','采集时间'],['page','采集页码'],
     ['captureCount','观测次数'],['firstCollectedAt','首次采集时间'],['lastCollectedAt','最近采集时间'],['reportUrl','报表筛选网址'],
+    ['channelCategory','外链类型'],['channelAction','复用建议'],['autoReusable','自动建议复用'],['channelCondition','提交条件'],
+    ['entryLabel','入口类型'],['entryUrl','入口网址'],['entryStatus','入口依据'],['channelReason','判断理由'],['peerCount','其他目标域名数'],
   ];
+  function safeEntry(row) {
+    try {
+      const url = new URL(row.entryUrl);
+      return url.protocol === 'https:' && !url.port && !url.username && !url.password &&
+        (url.hostname === row.sourceSite || (url.hostname === 'www.' + row.sourceSite &&
+          ReportHost.siteKey(url.hostname) === ReportHost.siteKey(row.sourceSite))) ? url.href : '';
+    } catch { return ''; }
+  }
+  function csvValue(row,key) {
+    if (key === 'entryUrl') return safeEntry(row);
+    if (key === 'autoReusable' || key === 'reusable') return row[key] == null ? '' : Number(row[key]);
+    return row[key];
+  }
+  const escape = value => String(value ?? '').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;');
+  function channelHTML(row) {
+    if (!row.channelCategory) return '';
+    const url = safeEntry(row);
+    const entry = url ? '<a class="ext" target="_blank" rel="noopener noreferrer" href="'+escape(url)+'">'+escape(row.entryLabel)+' ↗</a>' : '';
+    const peers = row.peerCount > 0 ? '同一来源还链到本机记录中的 '+row.peerCount+' 个目标域名。' : '';
+    const notes = [row.channelReason, peers, row.entryStatus].filter(Boolean).map(escape).join(' ');
+    return '<div class="bl-channel"><span>'+escape(row.channelCategory)+'</span>'+
+      '<div><b class="'+(row.autoReusable?'bl-suggest':'')+'">'+escape(row.channelAction)+'</b> '+entry+'</div>'+
+      '<details><summary>'+escape(url ? row.channelCondition+' · 依据' : '判断依据')+'</summary>'+notes+'</details></div>';
+  }
   const csvCell = value => {
     let s = String(value??'');
     if (typeof value === 'string' && /^[\s\u0000-\u001f]*[=+\-@]/.test(s)) s = "'"+s;
     return /[",\r\n]/.test(s) ? '"'+s.replaceAll('"','""')+'"' : s;
   };
-  const kinds = {domain:'目标域名', sourceSite:'来源网站', sourceUrl:'来源页面'};
+  // 只保存完整主机名。保留托管子域名，绝不把页面路径和参数写入历史。
+  function targetHost(value) {
+    if (!value || /\s/.test(value)) return '';
+    try {
+      const url = new URL(value.includes('://') ? value : 'https://' + value);
+      const host = url.hostname.replace(/\.$/, '');
+      if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password || /^[\d.]+$/.test(host) ||
+          !host.includes('.') || host.length > 253 || !host.split('.').every(s => /^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(s))) return '';
+      return host;
+    } catch { return ''; }
+  }
+  function recentTargets(onChange) {
+    // 同站的 www 只占一格，按钮仍用最近查询的原主机打开对应报表。
+    const history = window.createRecentQueries('bl-target-history-v1', d => targetHost(d) === d ? ReportHost.withoutWww(d) : '', onChange);
+    return {
+      remember: domain => domain && history.save(domain),
+      clear: () => history.save(''),
+      markup(disabled, current) {
+        const warning = history.temporary ? '<small role="status">最近查询的变更仅在当前页面生效。</small>' : '';
+        if (!history.items.length) return warning;
+        const buttons = history.items.map(d => `<button class="fbtn" type="button" data-bl="recent" data-domain="${escape(d)}"
+          title="查看 ${escape(d)} 的外链" ${current===d?'aria-current="true"':''} ${disabled?'disabled':''}>${escape(d)}</button>`).join('');
+        return `<div class="bl-recent" role="group" aria-label="最近查询的目标域名">
+          <div class="stat-row"><span>最近查询</span><button type="button" data-bl="clear-recent" aria-label="清空最近查询的域名">清空</button></div>
+          <div class="chips">${buttons}</div></div>${warning}`;
+      },
+    };
+  }
   const csvFileName = label => `域名外链_${(label||'全部').replace(/[^\p{L}\p{N}.-]/gu,'_').slice(0,80)}_${new Date().toISOString().slice(0,10)}.csv`;
   function verifyDrRevision(result, {drOrder, drRevision}) {
     const received = result.drRevision;
@@ -72,6 +125,6 @@
     container.append(list);
   }
   window.SemBacklinksShared = Object.freeze({
-    kinds, columns, csvCell, csvFileName, verifyDrRevision, findTargetDomains, renderTargetChoices,
+    targetHost, recentTargets, columns, csvCell, csvValue, channelHTML, csvFileName, verifyDrRevision, findTargetDomains, renderTargetChoices,
   });
 })();

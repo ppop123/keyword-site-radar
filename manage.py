@@ -40,7 +40,7 @@ def prepare():
 
 
 def prerequisites(runtime):
-    for name in ('extension/panel.html', 'extension/panel.js', 'data/public_suffix_list.dat',
+    for name in ('extension/panel.html', 'extension/panel.js', 'extension/word-signals.js', 'data/public_suffix_list.dat',
                  'service/web/index.html', 'service/web/words.html'):
         if not (ROOT / name).is_file():
             raise RuntimeError(f'源码不完整，缺少 {name}。')

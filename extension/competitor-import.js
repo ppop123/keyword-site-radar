@@ -1,3 +1,4 @@
+/* global ReportHost */
 // 只解析本地文本。表头精确匹配，避免把历史排名、搜索量或流量变化读成当前值。
 const CompetitorImport = (() => {
   const fields = {
@@ -83,16 +84,18 @@ const CompetitorImport = (() => {
   }
 
   function domainOf(value,page,line) {
-    const host=page?.hostname;
+    const host=page?.hostname.replace(/\.$/,'');
     let domain=value || host;
     if (!domain || /[\s\\?#@]/.test(domain)) fail(line,'请检查域名。');
     if (/^https?:\/\//i.test(domain)) domain=pageURL(domain,line).hostname;
     if (/[/:]/.test(domain)) fail(line,'请填写域名，不带路径或端口。');
-    try { domain=new URL('https://'+domain).hostname.replace(/^www\./,''); }
+    try { domain=new URL('https://'+domain).hostname.replace(/\.$/,''); }
     catch { fail(line,'域名格式不正确。'); }
     if (domain.length>253 || !domain.includes('.') || /^\d+(\.\d+)*$/.test(domain) ||
         domain.split('.').some(x=>!/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/.test(x))) fail(line,'域名格式不正确。');
-    if (host && host!==domain && !host.endsWith('.'+domain)) fail(line,'页面 URL 不属于指定域名。');
+    domain=ReportHost.withoutWww(domain);
+    if (host && host!==domain && (!host.endsWith('.'+domain) || ReportHost.siteKey(host)!==ReportHost.siteKey(domain)))
+      fail(line,'页面 URL 不属于指定域名。');
     return domain;
   }
 

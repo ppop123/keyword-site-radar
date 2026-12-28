@@ -31,11 +31,12 @@ import ahrefs_dr
 import competitors
 import backlinks_web
 import words
+import word_volumes
 import runtime
+from site_domains import classify, load_psl as _load_psl
 
 ROOT = Path(__file__).resolve().parent.parent
 VAR = runtime.DATA_DIR
-PSL_FILE = ROOT / "data" / "public_suffix_list.dat"
 PORT = runtime.PORT
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
       "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/128.0 Safari/537.36")
@@ -43,84 +44,6 @@ MISS_TTL = 3 * 86400
 BOOT_TTL = 7 * 86400
 # 只在正文文字里出现、后缀又像文件扩展名的，多半是 readme.md / app.py 这类文件名
 FILE_EXT_TLDS = {"md", "py", "zip", "mov"}
-
-
-# ---------- 公共后缀表 ----------
-
-NORMAL, WILD, EXC = {}, {}, {}
-
-
-def _puny(rule):
-    out = []
-    for label in rule.split("."):
-        if label.isascii():
-            out.append(label)
-        else:
-            try:
-                out.append(label.encode("idna").decode())
-            except UnicodeError:
-                return None
-    return ".".join(out)
-
-
-def _load_psl():
-    private = False
-    for line in PSL_FILE.read_text(encoding="utf-8").splitlines():
-        line = line.strip()
-        if line.startswith("// ===BEGIN PRIVATE DOMAINS==="):
-            private = True
-        if not line or line.startswith("//"):
-            continue
-        rule = line.split()[0].lower()
-        table = NORMAL
-        if rule.startswith("!"):
-            table, rule = EXC, rule[1:]
-        elif rule.startswith("*."):
-            table, rule = WILD, rule[2:]
-        rule = _puny(rule)
-        if rule:
-            table[rule] = private
-
-
-def _suffix_len(labels, allow_private):
-    """公共后缀占几个标签；没有任何规则匹配返回 0（即不认这个后缀）。"""
-    def hit(table, key):
-        return key in table and (allow_private or not table[key])
-    n = len(labels)
-    for i in range(n):
-        cand = ".".join(labels[i:])
-        if hit(EXC, cand):
-            return n - i - 1
-        if hit(NORMAL, cand):
-            return n - i
-        if i + 1 < n and hit(WILD, ".".join(labels[i + 1:])):
-            return n - i
-    return 0
-
-
-def classify(host):
-    """主机名 → (归并键, 托管平台或 None)；不是合法域名返回 None。
-
-    普通站归并到可注册域名（tools.foo.com → foo.com）。
-    托管子域（foo.vercel.app）单独成键，平台写在第二项，不查注册日。
-    """
-    host = _puny((host or "").strip().lower().rstrip("."))
-    if not host:
-        return None
-    labels = host.split(".")
-    if len(labels) < 2 or any(not x for x in labels):
-        return None
-    n = _suffix_len(labels, False)
-    if n == 0 or n >= len(labels):
-        return None
-    m = _suffix_len(labels, True)
-    if n < m < len(labels):
-        return ".".join(labels[-(m + 1):]), ".".join(labels[-m:])
-    if m == len(labels) and m > n + 1:
-        # 主机名本身就是私有后缀（如 *.oaiusercontent.com 下的 demo.oaiusercontent.com）：
-        # 算托管，平台记成它的可注册域名
-        return host, ".".join(labels[-(n + 1):])
-    return ".".join(labels[-(n + 1):]), None
 
 
 def normalize(hosts, page_host):
@@ -774,6 +697,8 @@ class Handler(BaseHTTPRequestHandler):
             if self.path.startswith("/sem-backlinks/"):
                 action = self.path.removeprefix("/sem-backlinks/")
                 methods = {"start": "start", "page": "append", "verify": "verify", "get": "get", "runs": "runs", "rows": "query", "targets": "targets", "sites": "sites", "reusable": "mark_reusable"}
+                methods['find-entries'] = 'find_entries'
+                methods['entry-status'] = 'entry_status'
                 if action not in methods and action != "dr4":
                     return self._send(404, {"error": "unknown backlink action"})
                 global _sem_backlinks_store
@@ -829,9 +754,20 @@ class Handler(BaseHTTPRequestHandler):
             if self.path == "/lookup":
                 domains = [d for d in req.get("domains") or [] if isinstance(d, str)][:20]
                 return self._send(200, {"results": lookup(domains, req.get("cachedOnly") is True, req.get("recheck") is True)})
+            if self.path == "/webcafe/new-volumes":
+                try:
+                    result = word_volumes.fill(VAR, req)
+                    return self._send(200, {**result, **word_volumes.read(VAR, req.get('volumeRevision'))})
+                except (ValueError, OSError, KeyError, TypeError):
+                    return self._send(200, {'error':'月量记录异常，请检查本机数据和服务商账单'})
             if self.path in ("/webcafe/sync", "/webcafe/state", "/webcafe/mark"):
                 try:
-                    return self._send(200, words.action(VAR, self.path.split('/')[-1], req))
+                    epoch = apiconfig.dataforseo(volumes=True).get('savedAt') if self.path == '/webcafe/sync' else None
+                    result = words.action(VAR, self.path.split('/')[-1], req, volume_epoch=epoch)
+                    if self.path == "/webcafe/state":
+                        result['volumeState'] = apiconfig.dataforseo(volumes=True)['state']
+                        result.update(word_volumes.cached(VAR, req))
+                    return self._send(200, result)
                 except ValueError as e:
                     return self._send(400, {"error": str(e)})
             if self.path == "/webcafe/directions":

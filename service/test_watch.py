@@ -66,6 +66,66 @@ class WatchTests(unittest.TestCase):
         # 再连一次不会重新导入草稿（已经有项目了）
         self.assertEqual(len(watch.state(self.connect())["projects"][0]["competitors"]), 2)
 
+    def test_www_site_and_parent_are_separate_watch_targets(self):
+        db = self.connect()
+        for host in ("www.com", "www.co.uk", "www.pages.dev", "pages.dev"):
+            self.assertEqual(watch.edit(db, "add_competitor", project="ours.com",
+                                        domain=f"https://{host.upper()}/items"), "")
+            self.assertIn(host, watch.tracked_domains(db))
+        self.assertEqual(watch.norm_domain("https://www.docs.example.com/"), "docs.example.com")
+
+    def test_www_site_dns_cache_does_not_include_parent_or_siblings(self):
+        def collect(domain, *, user_agent, addresses):
+            self.assertEqual(domain, "www.pages.dev")
+            for h in (domain, "pages.dev", "other.pages.dev"):
+                addresses[h] = {"at": int(time.time()), "ip": "192.0.2.1"}
+            return {"urls": {"https://www.pages.dev/": None}}
+        with patch("sitemap.collect", collect):
+            watch.collect_sitemaps("www.pages.dev")
+        cache = watch.VAR / "sitemap-dns"
+        self.assertFalse((cache / "pages.dev.json").exists())
+        self.assertEqual(list(json.loads((cache / "www.pages.dev.json").read_text())), ["www.pages.dev"])
+
+    def test_platform_dns_cache_does_not_reuse_tenant_addresses(self):
+        cache = watch.VAR / "sitemap-dns" / "pages.dev.json"
+        cache.parent.mkdir(parents=True)
+        entry = {"at": int(time.time()), "ip": "192.0.2.1"}
+        cache.write_text(json.dumps({"pages.dev": entry, "www.pages.dev": entry}))
+
+        def collect(domain, *, user_agent, addresses):
+            self.assertEqual(addresses, {"pages.dev": entry})
+            addresses["other.pages.dev"] = entry
+            return {"urls": {"https://pages.dev/": None}}
+        with patch("sitemap.collect", collect):
+            watch.collect_sitemaps("pages.dev")
+        self.assertEqual(json.loads(cache.read_text()), {"pages.dev": entry})
+
+    def test_same_page_only_ignores_alias_www(self):
+        self.assertTrue(watch._same_page("http://www.example.com/p/", "https://example.com/p"))
+        self.assertTrue(watch._same_page("http://www.example.com:80/p", "https://example.com/p"))
+        self.assertTrue(watch._same_page("https://example.com:443/p", "https://www.example.com/p"))
+        self.assertFalse(watch._same_page("https://example.com:80/p", "https://example.com/p"))
+        self.assertFalse(watch._same_page("http://www.pages.dev:80/p", "https://pages.dev/p"))
+        self.assertFalse(watch._same_page("https://www.pages.dev/p", "https://pages.dev/p"))
+        self.assertFalse(watch._same_page("https://www.co.uk/p", "https://co.uk/p"))
+        self.assertFalse(watch._same_page("https://www.example.com/p?q=a", "https://example.com/p?q=b"))
+        self.assertFalse(watch._same_page("https://www.example.com:8080/p", "https://example.com/p"))
+
+    def test_sitemap_pages_cannot_cross_into_hosted_site(self):
+        urls = dict.fromkeys(['https://pages.dev/about','https://www.pages.dev/profile',
+                              'https://demo.pages.dev/one','https://www.demo.pages.dev/two'])
+        with patch('sitemap.collect', return_value={'urls':urls}):
+            self.assertEqual(list(watch.collect_sitemaps('pages.dev')['urls']),['https://pages.dev/about'])
+            self.assertEqual(list(watch.collect_sitemaps('demo.pages.dev')['urls']),
+                             ['https://demo.pages.dev/one','https://www.demo.pages.dev/two'])
+
+    def test_sitemap_keeps_exact_urls_on_default_ports_only(self):
+        urls = ['https://www.demo.pages.dev:443/product','http://demo.pages.dev:80/item',
+                'http://demo.pages.dev:443/wrong','https://demo.pages.dev:0/p',
+                'https://www.pages.dev:443/p','https://other.pages.dev:443/wrong']
+        with patch('sitemap.collect', return_value={'urls':dict.fromkeys(urls)}):
+            self.assertEqual(list(watch.collect_sitemaps('demo.pages.dev')['urls']),urls[:2])
+
     def test_baseline_then_changes_with_titles(self):
         u = "https://rival.com/"
         self.run_on(1, {"rival.com": [u + "a", u + "tools/b"]})

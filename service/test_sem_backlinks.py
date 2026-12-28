@@ -41,6 +41,20 @@ class BacklinksTests(unittest.TestCase):
         self.assertEqual(found['items'][0]['sourceHost'], 'my_blog.directory.test')
         self.assertEqual(found['items'][0]['sourceUrl'], item['sourceUrl'])
 
+    def test_site_history_keeps_original_report_scope(self):
+        from site_domains import classify
+        self.store = self.Store(self.path, site_key=lambda h:(classify(h) or (None,))[0])
+        for target in ['www.example.org','example.org','www.pages.dev','pages.dev']:
+            run = self.start(self.url.replace('ONE.test/',target))
+            self.save(run,1,[dict(self.row(),targetUrl='https://'+target+'/',sourceUrl='https://www.pages.dev/post')])
+        history = self.store.runs({'domain':'www.example.org'})
+        self.assertEqual(history['total'],2)
+        self.assertEqual(len({r['url'] for r in history['items']}),2)
+        for target in ['www.pages.dev','pages.dev']:
+            self.assertEqual(self.store.runs({'domain':target})['total'],1)
+            row = self.store.query({'domain':target})['items'][0]
+            self.assertEqual((row['sourceSite'], row['targetSite']), ('www.pages.dev', target))
+
     def test_page_retry_restart_and_atomic_checkpoint(self):
         run = self.start()
         saved = self.save(run, 1, [self.row()])

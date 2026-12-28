@@ -371,6 +371,12 @@ a.site:hover { color: var(--accent); }
 .namebar { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; margin: 0; }
 .namebar .search { height: 32px; font-size: 13px; }
 .namebar .btn { height: 32px; padding: 0 14px; font-size: 13px; }
+:is(.name-recent,.bl-recent) { min-width: 0; font-size: 12px; color: var(--ink2); }
+:is(.name-recent,.bl-recent) .stat-row { margin-bottom: 4px; }
+.name-recent [data-act="n-clear"], .bl-recent [data-bl="clear-recent"] { border: 0; background: none; color: var(--accent); cursor: pointer; padding: 3px 0 3px 8px; }
+:is(.name-recent,.bl-recent) .fbtn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+:is(.name-recent,.bl-recent) .fbtn:is(:hover,:focus-visible), .bl-recent [aria-current="true"] { background: var(--accent-soft); border-color: var(--chip-line); color: var(--accent); }
+#bp-recent { margin-top: 8px; }
 
 /* Trends：一个主操作，关键词、需求和 KD；次要操作折叠。 */
 .trends-list{background:var(--warm-bg);color:var(--warm-ink);padding:18px!important;gap:0!important;font-size:14px;line-height:1.65;container-type:inline-size}
@@ -422,6 +428,8 @@ a.site:hover { color: var(--accent); }
 .row-action { flex: none; border: 0; background: transparent; padding: 0 3px; min-height: 20px; cursor: pointer;
   white-space: nowrap; font-size: 12px; font-weight: 500; color: var(--accent); border-radius: 4px; }
 .row-action:hover { background: var(--accent-soft); }
+[data-act="watch-many"] { margin-inline-start: 6px; }
+[data-act="watch-many"]:disabled { cursor: default; color: var(--ink3); background: none; }
 .name-context { display: grid; gap: 4px; font-size: 13px; overflow-wrap: anywhere; }
 .status:has(.namebar) .meta, .drow.free .dname { overflow-wrap: anywhere; }
 .ref .dname { flex-wrap: nowrap; }
@@ -462,7 +470,7 @@ a.site:hover { color: var(--accent); }
 .bl-collection-head, .bl-result-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
 .bl-collection > p { font-size: 12px; overflow-wrap: anywhere; }
 .bl-collection > [role="alert"] { color: var(--err-ink); }
-.bl-query-card .bl-query { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 6px; align-items: center; }
+.bl-query-card .bl-query { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; }
 .bl-query-card .bl-query > :is(select,input,button) { min-height: 30px; }
 .bl-result-meta { font-size: 12px; }
 .bl-result-notes { display: flex; flex-wrap: wrap; gap: 0 8px; color: var(--ink2); }
@@ -490,3 +498,73 @@ a.site:hover { color: var(--accent); }
 .bl-reuse { margin-top: 6px; }
 .bl-reuse[aria-pressed="true"] { color: var(--green); border-color: var(--green); background: var(--green-soft); }
 .bl-reuse-filter { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.bl-channel { display: grid; gap: 4px; margin: 5px 0; font-size: 12px; line-height: 1.5; color: var(--ink2); white-space: normal; overflow-wrap: anywhere; }
+.bl-channel > div { display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center; }
+.bl-channel b { font-weight: 600; }
+.bl-channel .bl-suggest { background: var(--green-soft); color: var(--green); padding: 1px 6px; border-radius: 4px; }
+.bl-channel summary { cursor: pointer; }
+.bl-channel details[open] summary { margin-bottom: 4px; }
+.bl-analysis { display: grid; gap: 6px; padding: 4px 0 6px; border-bottom: 1px solid var(--line); }
+.bl-analysis .bl-history { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 6px; }
+.bl-analysis .bl-history select { min-height: 30px; font-size: 12px; }
+.bl-analysis .bl-source, .bl-analysis small { font-size: 12px; }
+.bl-analysis small { color: var(--ink2); }
+.bl-list .bl-table table { min-width: 660px; }
+.bl-list .bl-col-source-url { width: 35%; }
+
+/* 找词：日期、曲线和涨跌分开筛选。 */
+.word-signals { display:grid; gap:6px; font-size:12px; color:var(--ink2); }
+.ws-fields { display:flex; flex-wrap:wrap; gap:5px; align-items:center; }
+.ws-fields :is(select,input) { flex:1 1 76px; width:0; min-width:0; height:29px; font:inherit; padding:0 4px;
+  background:var(--bg); color:var(--ink); border:1px solid var(--line2); border-radius:6px; }
+.ws-fields input[type=date] { flex-basis:116px; }
+.ws-fields input[type=number] { flex-basis:64px; }
+.ws-fields input[type=checkbox] { flex:none; width:14px; height:14px; margin:0; accent-color:var(--accent); }
+.word-signals .linkbtn { font:inherit; white-space:nowrap; border:0; padding:2px 0; color:var(--accent); cursor:pointer; background:none; }
+.word-signals .linkbtn:hover { text-decoration:underline; }
+.ws-presets { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
+.ws-presets .linkbtn { flex:auto; padding:5px 3px; border-radius:5px; font-weight:500; background:var(--sub); color:var(--ink); }
+.ws-presets .linkbtn:hover { box-shadow:inset 0 0 0 1px var(--line2); text-decoration:none; }
+.ws-presets .linkbtn[aria-pressed=true] { background:var(--accent-soft); color:var(--accent); box-shadow:inset 0 0 0 1px var(--accent); }
+.ws-more { justify-content:space-between; }
+.ws-more label { white-space:nowrap; }
+.word-signals label { display:flex; align-items:center; gap:5px; }
+#ws-error:empty { display:none; }
+#ws-error,.ws-summary strong { color:var(--err-ink); }
+.ws-summary { grid-column:2/-1; color:var(--ink2); font-size:12px; line-height:1.65; font-variant-numeric:tabular-nums; }
+.ws-summary summary { cursor:pointer; }
+.ws-summary summary span { display:inline-block; margin-right:6px; }
+.ws-summary svg { vertical-align:middle; margin:0 4px 2px 1px; }
+.ws-summary[open] > div { padding:6px 8px; background:var(--sub); border-radius:6px; }
+.ws-summary:is([data-shape=rising],[data-shape=held]) :is(b,svg) { color:var(--green); }
+.ws-summary:is([data-shape=cooling],[data-shape=falling]) :is(b,svg) { color:var(--orange); }
+.ws-summary[data-shape=surge] :is(b,svg) { color:var(--accent); }
+
+/* 新的创作方向横跨原有的 AI、工具等分类，筛选时保留完整的原词库。 */
+#word-focus { display: grid; gap: 6px; font-size: 12px; color: var(--ink2); padding-bottom: 8px; border-bottom: 1px solid var(--line); }
+#word-focus [hidden] { display: none; }
+#word-focus button { color: var(--ink2); cursor: pointer; background: none; border: none; padding: 2px 0; }
+#word-focus button:hover { color: var(--accent); }
+#w-screened .linkbtn { color:var(--accent); font:inherit; border:0; background:none; padding:2px 0 2px 4px; cursor:pointer; }
+#w-screened .linkbtn:hover { text-decoration:underline; }
+#wvolume:empty { display:none; }
+.wf-tabs, .wf-fields, .wf-custom, .wf-tools { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+#word-focus .wf-tabs button { flex: 1 0 auto; border: 1px solid var(--line2); padding: 5px 2px; border-radius: 6px; }
+#word-focus .wf-tabs [aria-pressed=true] { color: var(--accent); background: var(--accent-soft); border-color: var(--accent); font-weight: 600; }
+.wf-tabs span { font-size: 11px; font-variant-numeric: tabular-nums; }
+.wf-fields select, .wf-custom input { width: 0; min-width: 0; flex: 1 1 82px; font: inherit; padding: 0 4px; height: 29px; background: var(--bg); color: var(--ink); border: 1px solid var(--line2); border-radius: 5px; }
+.wf-fields select:last-child { flex: 1.5 1 125px; }
+.wf-tools { gap: 12px; }
+#word-focus .wf-tools button { color: var(--accent); }
+#word-focus .wf-tools button[aria-pressed=true] { font-weight: 700; }
+#word-focus [data-focus-clear] { margin-left: auto; color: var(--ink2); }
+.wf-source { min-width: 0; }
+.wf-source summary { cursor: pointer; line-height: 1.5; }
+.wf-help { padding: 5px 8px; background: var(--sub); border-radius: 5px; line-height: 1.55; overflow-wrap: anywhere; }
+#word-focus .wf-help button { color: var(--accent); margin-right: 10px; }
+.wf-row { display: flex; flex-wrap: wrap; gap: 2px 10px; color: var(--ink2); font-size: 12px; grid-column: 2/-1; font-variant-numeric: tabular-nums; }
+.wf-row b { color: var(--ink); font-weight: 500; }
+@media (max-width: 355px) {
+  .wf-tabs span { display: block; }
+  .wf-fields select:last-child { flex-basis: 100%; }
+}

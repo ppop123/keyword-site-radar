@@ -36,7 +36,7 @@ class ManagedServiceTests(unittest.TestCase):
         for name in ('extension', 'data', 'service/web'):
             (self.source / name).mkdir(parents=True)
         shutil.copyfile(ROOT / 'manage.py', self.source / 'manage.py')
-        for filename in ('extension/panel.html', 'extension/panel.js', 'service/web/index.html',
+        for filename in ('extension/panel.html', 'extension/panel.js', 'extension/word-signals.js', 'service/web/index.html',
                          'service/web/words.html', 'data/public_suffix_list.dat'):
             (self.source / filename).write_text('test')
         (self.source / 'service/server.py').write_text("""
@@ -159,6 +159,7 @@ class Handler(BaseHTTPRequestHandler):
         for path in (ROOT / 'service').glob('*.py'):
             if path.name != 'runtime.py' and not path.name.startswith('test'):
                 shutil.copyfile(path, self.source / 'service' / path.name)
+        shutil.copyfile(ROOT / 'service/backlink_channels.json', self.source / 'service/backlink_channels.json')
         shutil.copyfile(ROOT / 'data/public_suffix_list.dat', self.source / 'data/public_suffix_list.dat')
         shutil.copyfile(ROOT / 'service/web/words.html', self.source / 'service/web/words.html')
         self.success('check')

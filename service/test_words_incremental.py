@@ -25,6 +25,29 @@ class IncrementalMirrorTests(unittest.TestCase):
             row['points'] = points
         return row
 
+    def test_signal_is_preserved_across_old_clients_and_archive(self):
+        item = self.row('word', 1, [[1000, 1]])
+        old = dict(at=1000, appearDate='2026-12-08', week=0, spark=[0, 4, 10])
+        self.sync(1000, [dict(item, signal=old)])
+        self.assertEqual(self.sync(2000, [item])['word']['signal'], old)
+        new = dict(at=3000, burstDate='2026-12-11', week='zero')
+        saved = self.sync(3000, [dict(item, archived=True, signal=new)])['word']
+        self.assertEqual(saved['signal'], dict(new, appearDate='2026-12-08',spark=old['spark'],
+                                                fieldAt={'appearDate':1000,'spark':1000}))
+        self.assertEqual(saved['points'], [[1000, 1]])
+        self.assertEqual(self.sync(4000, [dict(item, signal=old)])['word']['signal'], saved['signal'])
+        later = dict(at=5000,burstDate='2026-12-21')
+        updated = self.sync(5000, [dict(item, signal=later)])['word']['signal']
+        self.assertEqual(updated['fieldAt'], {'appearDate':1000,'spark':1000,'week':3000})
+        self.assertEqual(updated['week'], 'zero')
+        self.assertEqual(updated['spark'], old['spark'])
+
+    def test_invalid_signals_rejected(self):
+        for fields in [dict(at=0),dict(week=True),dict(week='42'),dict(week=-101),dict(private=True),
+                       dict(spark=[0,None]),dict(spark=[0]*31),dict(spark=[101]),dict(appearDate='2026-02-29')]:
+            with self.subTest(fields=fields), self.assertRaises(ValueError):
+                self.sync(1000,[dict(self.row('word', 1),signal={'at':1000, **fields})])
+
     def test_delta_preserves_unobserved_history_and_records_changed_rows(self):
         old = self.row('old', 1, [[1000, 1]])
         self.sync(1000, [old, self.row('changed', 2, [[1000, 2]])])

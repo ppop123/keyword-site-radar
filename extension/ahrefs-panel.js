@@ -132,20 +132,7 @@ window.AhrefsPanel = (() => {
   }
   async function call(tabId, action, ...args) {
     if (stopped && action !== 'cancel' && action !== 'close') throw new Error('已停止');
-    if (action === 'wait') {
-      const end = Date.now() + 30000; let emptySince = 0, emptyKey = '';
-      do {
-        const value = await call(tabId, 'scan', ...args);
-        if (value && !value.empty) return value;
-        if (value?.empty) {
-          const key = JSON.stringify([value.url, value.detailUrl, value.total]);
-          if (key !== emptyKey) { emptyKey = key; emptySince = Date.now(); }
-          if (Date.now() - emptySince >= 3000) return value;
-        } else { emptyKey = ''; emptySince = 0; }
-        await sleep(250);
-      } while (Date.now() < end);
-      throw new Error('等待 Ahrefs 表格超时，进度已保留');
-    }
+    if (action === 'wait') return waitForAhrefsTable(() => call(tabId, 'scan', ...args));
     await chrome.scripting.executeScript({ target: { tabId }, files: ['ahrefs.js'] });
     const [r] = await chrome.scripting.executeScript({ target: { tabId }, func: (a, args) => { try { return { value: window.__pkAhrefs[a](...args) }; } catch (e) { return { error: e.message }; } }, args: [action, args] });
     if (!r?.result) throw new Error('Ahrefs 页面在读取时被刷新，进度已保留');
@@ -182,7 +169,8 @@ window.AhrefsPanel = (() => {
   function enrich(items, d, reportUrl) {
     return items.map(r => {
       const host = new URL(r.referringUrl).hostname;
-      if (host !== d.domain && !host.endsWith('.' + d.domain)) throw new Error('链接明细不属于当前引用域名');
+      if (!ReportHost.inReportScope(host, d.domain, true))
+        throw new Error('链接明细不属于当前引用域名');
       return { ...r, domain: d.domain, linksToTarget: d.linksText ?? d.links, domainDR: d.dr, dofollowLinks: d.dofollow,
         target: new URL(meta.sourceUrl).searchParams.get('target'), sourceReport: reportUrl };
     });
@@ -267,7 +255,6 @@ window.AhrefsPanel = (() => {
       claimed = true;
       redraw();
       if (meta.kind === 'keywords') {
-        const digest = async rows => [...new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(rows))))].map(b => b.toString(16).padStart(2, '0')).join('');
         const readPage = async offset => {
           await guarded(); const url = pageUrl(meta.sourceUrl, offset);
           const moved = await call(mainId, 'page', offset);
@@ -276,22 +263,10 @@ window.AhrefsPanel = (() => {
           if (!samePage(p.url, url) || (meta.total !== null && p.total !== meta.total) || (meta.columns && JSON.stringify(p.columns) !== JSON.stringify(meta.columns))) throw new Error('关键词页码、总数或列结构变化，已暂停');
           return p;
         };
-        const verifyPages = async () => {
-          for (const check of meta.pageChecks || []) {
-            const p = await readPage(check.offset);
-            if (await digest(p.items) !== check.digest) throw new Error('已保存关键词页内容变化，请重新采集');
-          }
-        };
-        if (resume) await verifyPages();
-        while (meta.total === null || meta.count < meta.total) {
-          const offset = meta.offset, p = await readPage(offset), limit = +new URL(meta.sourceUrl).searchParams.get('limit') || 100;
-          if (!Number.isSafeInteger(limit) || limit < 1 || p.items.length !== Math.min(limit, p.total - offset)) throw new Error('关键词分页条数不完整，进度已保留');
-          const rows = p.items.map(r => ({ ...r, sourceReport: p.url }));
-          await commit({ total: p.total, columns: p.columns, pagesDone: meta.pagesDone + 1, offset: offset + limit,
-            pageChecks: [...(meta.pageChecks || []), { offset, digest: await digest(p.items) }], status: 'running' }, rows);
-          await sleep(300);
-        }
-        await verifyPages();
+        await collectAhrefsKeywords(meta, resume, readPage, async (changes, rows) => {
+          await commit(changes, rows);
+          return meta;
+        });
         await commit({ status: 'done' }); return;
       }
       while (true) {

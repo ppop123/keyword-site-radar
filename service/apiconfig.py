@@ -23,11 +23,13 @@ CONFIG_READ_ERRORS = {'model_error': '模型设置无效，请重新填写',
                       'config_error': '设置文件无法读取，可选接口已停用'}
 FIELDS = {'gateway': ('base', 'key', 'needsModel', 'suggestModel'),
           'dataforseo': ('login', 'password'), 'typesafe': ('key',), 'ahrefs': ('key',)}
+_DATAFORSEO_FLAGS = {'competitorEnabled', 'volumeEnabled'}
 MAX_FILE = 16_384
 DATAFORSEO_CHECK_URL = 'https://api.dataforseo.com/v3/appendix/user_data'
 MAX_CHECK_REPLY = 2_000_000
 _cfg_lock = threading.Lock()
 ahrefs_lock = threading.Lock()
+volume_lock = threading.Lock()
 _private_lan = tuple(ipaddress.ip_network(net) for net in ('10.0.0.0/8', '172.16.0.0/12', '192.168.0.0/16', 'fc00::/7'))
 
 
@@ -125,11 +127,11 @@ def _load():
             fields = FIELDS[provider]
             extra = {'keyAuthority'} if provider == 'gateway' else set()
             if provider == 'dataforseo':
-                extra.add('competitorEnabled')
-                if type(section.get('competitorEnabled', False)) is not bool:
-                    raise ValueError()
+                extra = _DATAFORSEO_FLAGS
             if (not isinstance(section, dict) or set(section) - {'enabled', 'savedAt', *fields} - extra
                     or type(section.get('enabled')) is not bool):
+                raise ValueError()
+            if provider == 'dataforseo' and any(type(section.get(flag, False)) is not bool for flag in extra):
                 raise ValueError()
             saved_at = section['savedAt']
             if (not isinstance(saved_at, str) or len(saved_at) > 35
@@ -177,9 +179,12 @@ def _gateway(section, *, check=False):
                           for field in ('needsModel', 'suggestModel')}}
 
 
-def _dataforseo(section, *, competitors=False):
+def _dataforseo(section, *, competitors=False, volumes=False):
     section = section or {}
-    enabled = section.get('competitorEnabled' if competitors else 'enabled', False)
+    if competitors and volumes:
+        raise ValueError('请分别读取竞对或月量设置')
+    flag = 'volumeEnabled' if volumes else 'competitorEnabled' if competitors else 'enabled'
+    enabled = section.get(flag, False)
     login, password = section.get('login', ''), section.get('password')
     mode = ('ready' if login and password else 'missing') if enabled else 'disabled'
     return {'enabled': enabled, 'state': mode, 'login': login, 'loginFrom': 'saved' if login else 'none',
@@ -203,12 +208,15 @@ def gateway():
     return _gateway(section)
 
 
-def dataforseo(*, competitors=False):
+def dataforseo(*, competitors=False, volumes=False):
     try:
         section = _load()['providers'].get('dataforseo')
     except ConfigError:
         return {**_dataforseo({'enabled': False}), 'state': 'config_error'}
-    return _dataforseo(section, competitors=competitors)
+    result = _dataforseo(section, competitors=competitors, volumes=volumes)
+    if volumes and result['state']=='ready':
+        result['savedAt'] = section['savedAt']
+    return result
 
 
 def typesafe():
@@ -249,7 +257,9 @@ def _state(data, resolved=None):
                 row['baseRedacted'] = True
         if provider == 'dataforseo':
             discovery = _dataforseo(section, competitors=True)
+            volume = _dataforseo(section, volumes=True)
             row.update(competitorEnabled=discovery['enabled'], competitorState=discovery['state'])
+            row.update(volumeEnabled=volume['enabled'], volumeState=volume['state'])
             secret = (section or {}).get('password') or conf['password']
             row.update(login=_public_text(conf['login'], (secret,)), loginFrom=conf['loginFrom'],
                        passwordSet=conf['passwordFrom'] != 'none', passwordFrom=conf['passwordFrom'],
@@ -266,6 +276,7 @@ def state():
         result['fileError'] = 'file_invalid'
         for provider in FIELDS:
             result[provider].update(state='config_error', override=False)
+        result['dataforseo'].update(competitorState='config_error', volumeState='config_error')
         return result
     return _state(data)
 
@@ -274,7 +285,7 @@ def _draft(data, req, *, check=False):
     provider = req.get('provider') if isinstance(req, dict) else None
     if not isinstance(provider, str) or provider not in FIELDS:
         raise ConfigError('invalid', 'provider')
-    extra = {'competitorEnabled'} if provider == 'dataforseo' else set()
+    extra = _DATAFORSEO_FLAGS if provider == 'dataforseo' else set()
     if req.keys() - {'provider', 'rev', 'enabled', *FIELDS[provider]} - extra:
         raise ConfigError('invalid')
     if type(req.get('rev')) is not int or req['rev'] < 0:
@@ -286,10 +297,10 @@ def _draft(data, req, *, check=False):
 
     old = data['providers'].get(provider, {})
     section = {**old, 'enabled': req['enabled']}
-    if provider == 'dataforseo' and 'competitorEnabled' in req:
-        if type(req['competitorEnabled']) is not bool:
-            raise ConfigError('invalid', 'competitorEnabled')
-        section['competitorEnabled'] = req['competitorEnabled']
+    for flag in extra & req.keys():
+        if type(req[flag]) is not bool:
+            raise ConfigError('invalid', flag)
+        section[flag] = req[flag]
     for field in FIELDS[provider]:
         if field not in req:
             continue
@@ -307,6 +318,8 @@ def _draft(data, req, *, check=False):
         if provider == 'dataforseo':
             if check and section.get('competitorEnabled'):
                 conf = _dataforseo(section, competitors=True)
+            elif check and section.get('volumeEnabled'):
+                conf = _dataforseo(section, volumes=True)
             secrets = (old.get('password'), section.get('password'))
             if _contains_key(section.get('login'), secrets):
                 raise ConfigError('invalid', 'login')
@@ -348,6 +361,10 @@ def _write(data):
 
 
 def save(req):
+    if isinstance(req, dict) and req.get('provider') == 'dataforseo':
+        # 仅与补量的授权校验及发送互斥，不等待上游返回。
+        with volume_lock:
+            return _save(req)
     if isinstance(req, dict) and req.get('provider') == 'ahrefs':
         # 避免保存成功后仍有旧密钥请求发出，也不阻塞其他接口的设置。
         if not ahrefs_lock.acquire(blocking=False):

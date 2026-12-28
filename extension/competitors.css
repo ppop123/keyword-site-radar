@@ -89,24 +89,37 @@ small,.small{font-size:12px;font-weight:400;color:var(--muted)}
 .board{display:grid;align-items:start;grid-template-columns:minmax(0,1fr) minmax(355px,43%);gap:22px}
 .results,.detail,.table{border:1px solid var(--line);border-radius:12px;overflow:hidden;background:white}
 
-.caption{background:#f8f9fc;min-height:44px;padding:10px 17px;font-size:13px;color:var(--mid);font-weight:500;border-bottom:1px solid var(--line)}
-.candidate+.candidate{border-top:1px solid var(--line)}
-.candidate{position:relative}
+.resultscol{min-width:0}
+/* 和 Stripe 站、托管站一样，首行名次、域名和指标，次行从域名列开始。 */
+.results{--gutter:16px;--rank:26px;--gap:6px;--share:64px;--border:#e8eaee;--subtle:#7d8491;
+ color:#16181d;font:13px/1.4 -apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;
+ font-variant-numeric:tabular-nums;border:none;border-radius:0}
+.caption{padding:0 var(--gutter) 8px;font-size:12px}
+.colhead,.candidate{display:grid;grid-template-columns:var(--rank) minmax(0,1fr) minmax(var(--share),max-content);
+ column-gap:var(--gap);align-items:center;padding:6px var(--gutter);border-bottom:1px solid var(--border)}
+.colhead{background:#f5f6f8;color:var(--subtle);font-size:11px}
+.colhead>:last-child,.c-share{text-align:right;white-space:nowrap}
+.candidate{padding-block:8px 7px;row-gap:4px;line-height:20px}
+.c-rank{font-size:12px;color:var(--subtle)}
+.c-share{font-size:12px;font-weight:600}
+.dname,.tools,.quick{display:flex;align-items:center;min-width:0;gap:6px}
+.dname .keyword-report{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:500;color:inherit}
+.dname .keyword-report::after{content:none}
+.home{display:inline-flex;flex:none;align-items:center;justify-content:center;width:20px;height:20px;color:var(--subtle)}
+.dname a:hover,.pick:hover{color:var(--blue);text-decoration:none}
+.row-action{display:inline-flex;flex:none;align-items:center;white-space:nowrap;padding:0 3px;border-radius:4px;color:var(--blue);font-size:12px;font-weight:500;line-height:20px}
+.row-action.secondary{color:#555c69}
+.row-action:hover{color:var(--blue);background:#e9effd;text-decoration:none}
+.tools{grid-column:2/-1;gap:8px;font-size:12px;line-height:1.4}
+.pick{flex:1;min-width:0;justify-content:flex-start;font-weight:400;text-align:left;color:#555c69}
+.pick span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pick .map-brief{flex-shrink:0;max-width:calc(100% - 20px);color:var(--muted)}
+.quick{flex:none;gap:6px}
+.quick .row-action{line-height:inherit}
 .candidate.selected{background:#f0f5ff;box-shadow:inset 3px 0 var(--blue)}
 .candidate:hover:not(.selected){background:#fafbfe}
-
-.pick{display:block;text-align:left;width:100%;padding:17px 17px 16px;line-height:1.55;color:var(--ink);font-size:14px;font-weight:400}
-.pick:hover{color:inherit}
-.pick .domain{font-weight:650;font-size:16px}
-.pick:hover .domain,.selected .pick .domain{color:#174ec9}
-.pick p{margin-top:8px;color:var(--mid);font-size:13px;line-height:1.65;overflow-wrap:anywhere}
-.pick .muted{font-size:12px}
-.stat{color:var(--blue);font-size:13px;flex:none;font-weight:550}
-.stat b{font-size:16px}
-.stat.green{color:var(--green)}
-.arrow{color:#8d9bb0}
-.selected .arrow{color:var(--blue)}
-.spark{width:67px;height:25px}
+.keyword-report::after{content:" ↗";font-size:.8em}
+.batch-list{max-height:24vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0;padding:9px 12px;border-radius:7px;background:var(--soft);font-size:13px}
 .under{margin:12px 2px;line-height:1.7}
 .detail{padding:20px;position:sticky;top:10px;box-shadow:0 3px 12px #1a386106}
 .detail .domain{font-size:18px}
@@ -182,10 +195,7 @@ dialog .actions{margin-top:16px}
 .back{display:flex;gap:4px;color:var(--blue);margin:3px 0 16px;font-size:13px}
 .wideonly{display:none}
 .candidate.selected{background:white;box-shadow:none}
-.selected .pick .domain{color:inherit}
-.quick{display:flex;justify-content:flex-end;gap:17px;padding:0 14px 13px;font-size:13px}
-.pick{padding-bottom:9px}
-.quick .soft{min-height:29px;padding:4px 10px}
+.results{margin-inline:-16px}
 .top{padding:0 15px}
 .miniinfo{font-size:12px}
 .allrow{display:flex;align-items:flex-start;flex-wrap:wrap;justify-content:space-between;gap:10px;padding:14px}
@@ -225,24 +235,23 @@ dialog .actions{margin-top:16px}
 .switchrow{margin:12px 0}
 .switch{width:100%;gap:0;border-radius:8px}
 .switch button{flex:1;font-size:13px;padding:6px 4px;gap:5px}
-.results{border:none;border-radius:0}
-.caption{background:white;padding:0 0 9px;min-height:0;color:var(--muted);font-size:12px}
-.pick{padding:13px 0 8px}
-.pick .domain{font-size:15px}
-.pick p{margin-top:6px}
-.quick{padding-right:1px;gap:15px}
-.quick .first{margin-right:auto}
-.pick .arrow,.pick .spark{display:none}
+.results{margin-inline:-12px}
 .detail .actions{position:sticky;top:0;padding:5px 0;background:#fff}
 .allrow{padding:12px}
 .allrow .compact{display:block}
 .table{border-radius:9px}
 .overview{margin-top:13px}
 dialog{padding:16px}
-.stat{font-size:12px}
-.stat b{font-size:14px}
 .keyword{grid-template-columns:minmax(0,1fr) 43px 43px 14px}
-.pick .row{gap:6px}
+}
+@container (width < 420px){
+ .results{--gutter:10px;--rank:21px;--gap:4px;--share:51px}
+ .tools,.quick{gap:5px}
+}
+@container (width < 370px){
+ .flow-label{display:none}
+ .map-brief{font-size:11px}
+ .quick .row-action{padding-inline:1px}
 }
 
 

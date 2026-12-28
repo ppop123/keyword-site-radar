@@ -144,6 +144,7 @@
     root.querySelector('[data-providers]').textContent = [
       '需求说明 ' + describe(state.gateway, 'needsModel'), '域名建议 ' + describe(state.gateway, 'suggestModel'),
       'DataForSEO · Trends KD ' + describe(state.dataforseo), '竞对在线发现 ' + describe({state:state.dataforseo.competitorState || 'disabled'}),
+      '找词自动补月量 ' + describe({state:state.dataforseo.volumeState || 'disabled'}),
       'TypeSafe ' + describe(state.typesafe),
       'Ahrefs DR4 ' + (state.ahrefs ? describe(state.ahrefs) : '请重启新版服务'),
     ].join(' · ');
@@ -206,7 +207,7 @@
   function bindForm(form, initial) {
     const provider = form.dataset.provider;
     const enabled = form.elements.enabled;
-    const discovery = form.elements.competitorEnabled;
+    const options = [form.elements.competitorEnabled, form.elements.volumeEnabled].filter(Boolean);
     const inputs = [...form.querySelectorAll('.search')];
     const secret = form.querySelector('input[type=password]');
     const fieldset = form.querySelector('fieldset');
@@ -227,13 +228,17 @@
     function applyBaseline(value) {
       baseline = value;
       enabled.checked = enabled.defaultChecked = value.enabled;
-      if (discovery) discovery.checked = discovery.defaultChecked = !!value.competitorEnabled;
+      for (const option of options) option.checked = option.defaultChecked = value[option.name] === true;
       for (const input of inputs) {
         input.value = input.defaultValue = input === secret ? '' : value[input.name] || '';
       }
       secret.placeholder = value[secret.name + 'Set'] ? '已设置，留空不改' : '未设置';
       status.textContent = stateCopy[value.state];
-      if (discovery) status.textContent = 'Trends KD ' + status.textContent + ' · 竞对 ' + stateCopy[value.competitorState || 'disabled'];
+      if (provider === 'dataforseo') {
+        const describe = state => state === 'disabled' ? '已停用' : stateCopy[state];
+        status.textContent = 'Trends KD ' + describe(value.state) + ' · 竞对 ' + describe(value.competitorState || 'disabled')
+          + ' · 找词月量 ' + describe(value.volumeState || 'disabled');
+      }
       if (value.baseRedacted) status.textContent += ' · 原接口地址已隐藏，请填写新地址';
       dirty.hidden = true;
       fieldset.disabled = value.state === 'config_error';
@@ -241,7 +246,9 @@
 
     function changes() {
       const patch = {};
-      if (discovery && discovery.checked !== discovery.defaultChecked) patch.competitorEnabled = discovery.checked;
+      for (const option of options) {
+        if (option.checked !== option.defaultChecked) patch[option.name] = option.checked;
+      }
       for (const input of inputs) {
         if (input.value !== input.defaultValue) patch[input.name] = input.value;
       }
@@ -410,8 +417,10 @@
         <label>需求说明模型<input class="search" name="needsModel" placeholder="留空不生成新说明" maxlength="100" list="settings-models" spellcheck="false"></label>
         <label>域名建议模型<input class="search" name="suggestModel" placeholder="留空不生成新建议" maxlength="100" list="settings-models" spellcheck="false"></label>
         <datalist id="settings-models"></datalist>`)}
-      ${formMarkup('dataforseo', 'DataForSEO · KD 与竞对（可选）', '两项分别开启。Trends 在采集或补全时自动付费查词。竞对需要逐次确认，才会提交当前域名、相关词及候选站域名，付费查询排名和流量。停用后仍可查看已保存的结果。', `
+      ${formMarkup('dataforseo', 'DataForSEO · KD、竞对与月量（可选）', '三项分别开启。Trends 在采集或补全时自动付费查词。竞对需要逐次确认，才会提交当前域名、相关词及候选站域名，付费查询排名和流量。停用后仍可查看已保存的结果。', `
         <label class="settings-enable"><input name="competitorEnabled" type="checkbox">竞对在线发现</label>
+        <label class="settings-enable"><input name="volumeEnabled" type="checkbox" aria-describedby="volume-purpose">找词自动补月量</label>
+        <p class="settings-purpose" id="volume-purpose">只在成功更新 Web.Cafe 词库后，向 DataForSEO 提交新收录的原词，按批付费查询美国英语月均搜索量。</p>
         <label>账号<input class="search" name="login" maxlength="200" spellcheck="false"></label>
         ${secretField('password', '密码')}`)}
       ${state.ahrefs ? formMarkup('ahrefs', '外链来源评分 · Ahrefs DR4（可选）', '使用自己的 Ahrefs API 密钥。保存后，在「外链」点「补齐 DR4」，仅把当前结果里缺分或超过 7 天的来源域名发给 Ahrefs。每次最多 1000 个，不发送页面路径。', secretField('key', 'API 密钥'), '检查本机配置') : ''}

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>新词新站点点通 · 使用手册 · 0.3.0</title><style>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>新词新站点点通 · 使用手册 · 0.4.0</title><style>
 :root{--ink:#162744;--blue:#194bc1;--mute:#475c77;--line:#d8e0ef;--sea:#006962}
 *{box-sizing:border-box}html{color:var(--ink);background:#edf1f7;font:15.5px/1.64 "PingFang SC","Microsoft Yahei",sans-serif;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 body{margin:0}a{color:var(--blue);text-underline-offset:.21em}a:hover{color:#007871}a:focus-visible{outline:3px solid #e69736;outline-offset:3px}
@@ -48,6 +48,7 @@ nav b{color:var(--blue);font:600 13px Menlo,monospace}
  .body{padding-bottom:18px}.hero{max-width:586px}
  #words .body>h2{margin-top:10px}#words .body p{margin:6px 0}#words figure{margin-bottom:8px}
  #words .tip,#import .tip,#links .tip{margin-top:10px}
+ #links .body p{margin:6px 0}#links .body>h2{margin-top:10px}
  .follow{grid-template-columns:1.15fr .85fr}#track .follow h2{margin-top:8px}#track .follow p{margin:6px 0}
  #track .follow figure{max-width:280px}#track .tip{margin-top:10px}
  #import .import{grid-template-columns:.79fr 1.21fr}#import .body>h2{margin-top:10px}
@@ -68,7 +69,7 @@ nav b{color:var(--blue);font:600 13px Menlo,monospace}
 }
 </style></head><body>
 <section class="sheet" id="contents">
-<header><span><b>01</b><strong>找词与找站使用手册</strong></span><span>本机源码版　/　0.3.0</span></header>
+<header><span><b>01</b><strong>找词与找站使用手册</strong></span><span>本机版　/　0.4.0</span></header>
 <h1>新词新站点点通</h1><p class="lead">在 Chrome 侧栏，输入一个词，找出哪些网站在解决这个问题。也可以先挑一个站，查用户搜了什么、点进哪一页。</p>
 <div class="body">
 <details class="screen film"><summary>播放找词和找站演示　·　预置数据，中文字幕</summary><video controls preload="none" playsinline poster="images/library.png" src="找词找站演示.mp4" aria-label="从一个生图关键词到 Stripe 站和托管站"></video><a href="找词找站演示.mp4">单独打开视频</a></details>
@@ -83,7 +84,7 @@ nav b{color:var(--blue);font:600 13px Menlo,monospace}
 <footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>01 / 15</b></span></footer>
 </section>
 <section class="sheet" id="install">
-<header><span><b>02</b><strong>开始使用</strong></span><span>本机源码版　/　0.3.0</span></header>
+<header><span><b>02</b><strong>开始使用</strong></span><span>本机版　/　0.4.0</span></header>
 <h1>在 Mac 上装好插件</h1><p class="lead">先启动本机服务，再把 Chrome 插件连到它。网页配对可以以后再做。</p>
 <div class="body">
 <h2>1　从源码文件夹启动服务</h2>
@@ -93,14 +94,14 @@ python3 manage.py check
 python3 manage.py start
 python3 manage.py pair</pre><div><p>需要桌面版 Chrome 和 Python 3.13 或更新版本。版本太低时先安装 <a href="https://www.python.org/downloads/macos/">macOS 版 Python</a>，再打开终端。</p><p>检查通过后启动服务。最后一条会显示两份配对码，请留在自己电脑上。</p></div></div>
 <h2>2　加载插件，填入插件配对码</h2>
-<p>在 Chrome 地址栏输入 <code>chrome://extensions</code>，打开「开发者模式」。点「加载已解压的扩展程序」，选中源码里的 <strong>extension</strong> 子文件夹。点浏览器工具栏的拼图，固定「新词新站点点通 · 源码版」，再点插件图标打开侧栏。</p>
+<p>在 Chrome 地址栏输入 <code>chrome://extensions</code>，打开「开发者模式」。点「加载已解压的扩展程序」，选中源码里的 <strong>extension</strong> 子文件夹。点浏览器工具栏的拼图，固定「新词新站点点通」，再点插件图标打开侧栏。</p>
 <div class="twins pair"><div><figure class=""><a href="images/setup.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 插件使用前检查和空白插件配对码输入框"><img src="images/setup.png" alt="插件使用前检查和空白插件配对码输入框"></a><figcaption>插件侧栏  /  用终端里的「插件配对码」。</figcaption></figure><p>点「配对」。看到「本机服务已连接」后点左上角「开始使用」，进入「Sem → 找词」。可以关闭终端。</p></div>
 <div><figure class=""><a href="images/web-pair.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 本机网页单独的网页配对对话框"><img src="images/web-pair.png" alt="本机网页单独的网页配对对话框"></a><figcaption>本机网页  /  用终端里的「网页配对码」。</figcaption></figure><p>想用大屏看数据时，从「找词」点「网页版」。在弹窗里填网页配对码，点「配对」。</p></div></div>
 <div class="tip"><b>下次开机</b>　回到同一源码目录，运行 <code>python3 manage.py start</code>。原浏览器通常记得配对码。若侧栏仍提示离线，点「设置 → 重新检查」。</div></div>
 <footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>02 / 15</b></span></footer>
 </section>
 <section class="sheet" id="browse">
-<header><span><b>03</b><strong>找词实操</strong></span><span>本机源码版　/　0.3.0</span></header>
+<header><span><b>03</b><strong>找词实操</strong></span><span>本机版　/　0.4.0</span></header>
 <h1>还不知道搜什么，先从榜单里挑</h1><p class="lead">打开「Sem → 找词」，清空搜索框。刚装好时，即使「今日新增」是空的，也能从「全部」开始。</p>
 <div class="body">
 <div class="twins"><div><figure class=""><a href="images/filters.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 方向选 AI，在更多筛选里选上升中和二次爆火，观察候选词列表"><img src="images/filters.png" alt="方向选 AI，在更多筛选里选上升中和二次爆火，观察候选词列表"></a><figcaption>收起「更多筛选」可以腾出空间，选好的条件仍然生效。</figcaption></figure></div>
@@ -116,13 +117,13 @@ python3 manage.py pair</pre><div><p>需要桌面版 Chrome 和 Python 3.13 或�
 <footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>03 / 15</b></span></footer>
 </section>
 <section class="sheet" id="words">
-<header><span><b>04</b><strong>关键词</strong></span><span>本机源码版　/　0.3.0</span></header>
+<header><span><b>04</b><strong>关键词</strong></span><span>本机版　/　0.4.0</span></header>
 <h1>找到合适的词，收藏后再查域名</h1><p class="lead">先挑一个用户会搜的词。看看大家怎么说这件事，再决定要不要查同名域名。</p>
 <div class="body">
 <div class="twins"><div><figure class=""><a href="images/words.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 找词中输入 pdf to jpeg，结果下方有查域名、竞对、收藏、忽略等按钮"><img src="images/words.png" alt="找词中输入 pdf to jpeg，结果下方有查域名、竞对、收藏、忽略等按钮"></a><figcaption>在「更多筛选」下方输入词，按行选择动作。</figcaption></figure></div>
 <div><h2>1　查词库</h2><p>点「Sem → 找词」。先选「全部」，在列表上方输入 <code>pdf to jpeg</code>。搜不到时清空其他筛选，检查「已忽略」。</p>
 <h2>2　选中这一行</h2><p>点「收藏」方便回看，点「忽略」可稍后恢复。词名打开 sim 的关键词分析。点「Trends」查相关搜索，点「Semrush」看关键词研究。</p>
-<h2>3　点「查域名」</h2><p>确认词和方向已经带入。点「查询」才联网检查常见后缀。是否能买到，请到注册商核对。</p>
+<h2>3　点「查域名」</h2><p>确认词和方向已经带入，点「查询」联网检查常见后缀。输入框下方的「最近查询」保留最近查过的 10 个不同关键词，点词即可重新查询。只带入词不会留下记录。点「清空」可移除这份词单。是否能买到，请到注册商核对。</p>
 <figure class=""><a href="images/names.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 查域名已自动填入 pdf to jpeg，保留方向和热度说明"><img src="images/names.png" alt="查域名已自动填入 pdf to jpeg，保留方向和热度说明"></a></figure></div></div>
 <h2>想一次看更多词，点「网页版」</h2>
 <p>例如想筛 AI 工具，先按方向选「AI」或「工具」，再看「更多筛选」里的榜单和热度。热度是与 GPTs 对比的相对值，不能当成每月搜索人数。打开一个词后，记下你想验证的具体用途。</p>
@@ -131,7 +132,7 @@ python3 manage.py pair</pre><div><p>需要桌面版 Chrome 和 Python 3.13 或�
 <footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>04 / 15</b></span></footer>
 </section>
 <section class="sheet" id="verify">
-<header><span><b>05</b><strong>找词实操</strong></span><span>本机源码版　/　0.3.0</span></header>
+<header><span><b>05</b><strong>找词实操</strong></span><span>本机版　/　0.4.0</span></header>
 <h1>搜 AI 生图的人，想免费用到哪一步？</h1><p class="lead">从预置词 ai image generator 出发，查清楚人们在搜什么，再挑出值得复查的词。先把「免费试一次」和「免费下载成图」分开看。</p>
 <div class="body">
 <div class="twins"><div>
@@ -151,7 +152,7 @@ python3 manage.py pair</pre><div><p>需要桌面版 Chrome 和 Python 3.13 或�
 <footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>05 / 15</b></span></footer>
 </section>
 <section class="sheet" id="sites">
-<header><span><b>06</b><strong>站点线索</strong></span><span>本机源码版　/　0.3.0</span></header>
+<header><span><b>06</b><strong>站点线索</strong></span><span>本机版　/　0.4.0</span></header>
 <h1>从两张站点表里挑站</h1><p class="lead">想看谁给 Stripe 结账页带来访问，就查「Stripe 站」。想看某个托管平台最近有哪些页面拿到搜索点击，就查「托管站」。</p>
 <div class="body">
 <div class="twins"><div><h2>按域名或行业找</h2>
@@ -166,7 +167,7 @@ python3 manage.py pair</pre><div><p>需要桌面版 Chrome 和 Python 3.13 或�
 <footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>06 / 15</b></span></footer>
 </section>
 <section class="sheet" id="stripeflow">
-<header><span><b>07</b><strong>找站实操</strong></span><span>本机源码版　/　0.3.0</span></header>
+<header><span><b>07</b><strong>找站实操</strong></span><span>本机版　/　0.4.0</span></header>
 <h1>在 Stripe 站看到一款 AI 工具，接着查什么？</h1><p class="lead">用预置表里的 higgsfield.ai 走一遍。先找用户需要的具体功能，再核对他们用什么词搜索、点进哪个页面。</p>
 <div class="body">
 <div class="twins"><div>
@@ -185,7 +186,7 @@ python3 manage.py pair</pre><div><p>需要桌面版 Chrome 和 Python 3.13 或�
 <footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>07 / 15</b></span></footer>
 </section>
 <section class="sheet" id="backtrack">
-<header><span><b>08</b><strong>找站实操</strong></span><span>本机源码版　/　0.3.0</span></header>
+<header><span><b>08</b><strong>找站实操</strong></span><span>本机版　/　0.4.0</span></header>
 <h1>从一个生图网站，反查用户为什么来</h1><p class="lead">这次从网站出发。预置表里有一个站，热搜词正好带着 free。沿着这条线索，查一查用户能免费完成什么，还会在哪一步卡住。</p>
 <div class="body">
 <div class="twins"><div>
@@ -204,7 +205,7 @@ python3 manage.py pair</pre><div><p>需要桌面版 Chrome 和 Python 3.13 或�
 <footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>08 / 15</b></span></footer>
 </section>
 <section class="sheet" id="links">
-<header><span><b>09</b><strong>采集与核对</strong></span><span>本机源码版　/　0.3.0</span></header>
+<header><span><b>09</b><strong>采集与核对</strong></span><span>本机版　/　0.4.0</span></header>
 <h1>从热词和站点追到外链</h1><p class="lead">先打开有权限的报表，等表格加载后再采集。下图用模拟报表演示按钮位置。</p>
 <div class="body">
 <div class="twins"><div><h2>新进热词</h2>
@@ -214,8 +215,9 @@ python3 manage.py pair</pre><div><p>需要桌面版 Chrome 和 Python 3.13 或�
 <div><h2>域名外链</h2>
 <figure class="backs"><a href="images/backlinks-ready.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · Semrush 报表就绪后，域名外链的采集按钮可以点击"><img src="images/backlinks-ready.png" alt="Semrush 报表就绪后，域名外链的采集按钮可以点击"></a></figure>
 <p>点任意站点行里的「外链」。有历史先看本机记录，可点「查看报表」。没有历史时会打开对应的 Semrush 报表。</p>
+<p>用目标域名或网址查本机记录，也可输片段选站。侧栏和独立页共用最近查过的 10 个目标域名。「清空」只移除快捷记录。</p>
 <p>确认 <a href="https://sem.3ue.co/">sem.3ue.co</a> 已登录，查询方式为域名，核对目标和筛选。回到侧栏点「采集」，等到显示「已采完」，再导出 CSV。</p>
-<p>采集按钮是灰色时，切回目标报表，等表格出现，再点侧栏「刷新」。</p></div></div>
+<p>采完可按类型筛选。先看「建议复用」，再核对条件和提交入口。</p></div></div>
 <h2>我想看几个同行有没有相同的外链来源</h2>
 <p>先分别采集这些站。在「外链 → 独立页」把查询范围放宽到多个目标，点「来源网站汇总」，勾选「只看多个目标域名的共同来源」。历史记录去重后仍会保留，后一次没采到的链接也可能还在。</p>
 <h2>我想先从当前网页挑域名</h2>
@@ -224,7 +226,7 @@ python3 manage.py pair</pre><div><p>需要桌面版 Chrome 和 Python 3.13 或�
 <footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>09 / 15</b></span></footer>
 </section>
 <section class="sheet" id="sources">
-<header><span><b>10</b><strong>采集与核对</strong></span><span>本机源码版　/　0.3.0</span></header>
+<header><span><b>10</b><strong>采集与核对</strong></span><span>本机版　/　0.4.0</span></header>
 <h1>把报表带回插件</h1><p class="lead">在顶部切换 Ahrefs 或 Trends。下面是还没打开对应报表时的界面，先到网页选好数据，再回侧栏刷新。</p>
 <div class="body">
 <div class="twins"><div><h2>Ahrefs　采集排名与来源</h2>
@@ -243,7 +245,7 @@ python3 manage.py pair</pre><div><p>需要桌面版 Chrome 和 Python 3.13 或�
 <footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>10 / 15</b></span></footer>
 </section>
 <section class="sheet" id="start">
-<header><span><b>11</b><strong>进阶 · 找同行</strong></span><span>本机源码版　/　0.3.0</span></header>
+<header><span><b>11</b><strong>进阶 · 找同行</strong></span><span>本机版　/　0.4.0</span></header>
 <h1>只填自己的域名，看看哪些站值得比较</h1><p class="lead">打开「Sem → 竞对」，点「添加我的站」。这里填你自己的域名。想研究的同行可以等项目建好后再选。</p>
 <div class="body">
 <details class="screen film"><summary>播放竞对操作演示 · 中文字幕</summary><video controls preload="none" playsinline src="竞对操作演示.mp4" aria-label="从添加自己的站到查看全部站点的操作演示"></video><a href="竞对操作演示.mp4">单独打开视频</a></details>
@@ -260,7 +262,7 @@ python3 manage.py pair</pre><div><p>需要桌面版 Chrome 和 Python 3.13 或�
 <footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>11 / 15</b></span></footer>
 </section>
 <section class="sheet" id="import">
-<header><span><b>12</b><strong>竞对 · 导入</strong></span><span>本机源码版　/　0.3.0</span></header>
+<header><span><b>12</b><strong>竞对 · 导入</strong></span><span>本机版　/　0.4.0</span></header>
 <h1>两张表，分别回答两个问题</h1><p class="lead">谁和我排在同一批搜索结果里？用排名表。谁的自然流量连续上涨？再加月流量表。</p>
 <div class="body">
 <div class="twins import"><div><figure class=""><a href="images/import.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 导入自然排名或月流量窗口，已选择两个文件，可查看列名和口径"><img src="images/import.png" alt="导入自然排名或月流量窗口，已选择两个文件，可查看列名和口径"></a></figure></div>
@@ -283,8 +285,8 @@ Ahrefs,US,example.net,2026-11,430,https://example.net/edit-pdf</pre>
 <footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>12 / 15</b></span></footer>
 </section>
 <section class="sheet" id="compare">
-<header><span><b>13</b><strong>进阶 · 判断与跟踪</strong></span><span>本机源码版　/　0.3.0</span></header>
-<h1>从搜索结果里选出值得跟踪的站</h1><p class="lead">先在「待确认」里对照两组推荐。点开一个站，展开关键词，看看双方的排名和网址。以下使用虚构的导入示例。</p>
+<header><span><b>13</b><strong>进阶 · 判断与跟踪</strong></span><span>本机版　/　0.4.0</span></header>
+<h1>从搜索结果里选出值得跟踪的站</h1><p class="lead">在「待确认」对照两组推荐。点域名查词，点旁边的箭头开官网，点「依据」对比双方的排名和网址。以下使用模拟数据。</p>
 <div class="body">
 <div class="twins compare"><div><h2>直接竞对</h2>
 <figure class=""><a href="images/rank.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 示例项目里，点开共同排名词查看双方排名和网页"><img src="images/rank.png" alt="示例项目里，点开共同排名词查看双方排名和网页"></a></figure>
@@ -293,7 +295,7 @@ Ahrefs,US,example.net,2026-11,430,https://example.net/edit-pdf</pre>
 <figure class=""><a href="images/trend.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 示例站连续三个完整月的自然访问量与相关页面"><img src="images/trend.png" alt="示例站连续三个完整月的自然访问量与相关页面"></a></figure>
 <p>示例站的整站自然访问量从 1,200 到 1,500，再到 2,100。看同一市场、同一来源的连续完整月。有增长还要查哪个页面带来了变化。</p></div></div>
 <h2 id="track">选好站，隔天再看新增页面</h2>
-<p>在「待确认」中点「跟踪」。跟踪或忽略只影响当前项目。点当前域名切换项目，或打开「独立页 → 全部站点」一起看。</p>
+<p>在「待确认」点「跟踪」，或点「全部跟踪」加入筛选出的站。跟踪和忽略只影响当前项目。点当前域名切换项目，或打开「独立页 → 全部站点」。</p>
 <p>选「已跟踪」里的站，点「站点地图 → 更新 → 更新这个站」。首次完整读取保存基线。换一天再次手动更新，才能对照页面增删。从地图移除的网址仍有可能正常访问。</p>
 <details class="screen film"><summary>查看独立页、多站总览和跟踪操作示例</summary>
 <figure class=""><a href="images/direct.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 独立页按自己的站、候选站、排名依据排列"><img src="images/direct.png" alt="独立页按自己的站、候选站、排名依据排列"></a></figure><figure class=""><a href="images/projects.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 全部站点的待确认数量与站点地图变化"><img src="images/projects.png" alt="全部站点的待确认数量与站点地图变化"></a></figure><figure class=""><a href="images/tracked.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 已跟踪站点的操作与站点地图更新入口"><img src="images/tracked.png" alt="已跟踪站点的操作与站点地图更新入口"></a></figure>
@@ -302,12 +304,12 @@ Ahrefs,US,example.net,2026-11,430,https://example.net/edit-pdf</pre>
 <footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>13 / 15</b></span></footer>
 </section>
 <section class="sheet" id="fees">
-<header><span><b>14</b><strong>可选功能</strong></span><span>本机源码版　/　0.3.0</span></header>
+<header><span><b>14</b><strong>可选功能</strong></span><span>本机版　/　0.4.0</span></header>
 <h1>什么时候会花钱</h1><p class="lead">只看预置数据、导入已有报表、在本机匹配和切换项目，都可以把下面的接口保持关闭。第三方网站的会员权限另算。</p>
 <div class="body">
 <div class="twins"><div><h2>1　只开「竞对在线发现」</h2>
 <figure class=""><a href="images/fees.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · DataForSEO 设置有两个单独的开关，示例中均未开启，账号密码为空"><img src="images/fees.png" alt="DataForSEO 设置有两个单独的开关，示例中均未开启，账号密码为空"></a></figure>
-<p>到「设置 → DataForSEO · KD 与竞对」，填写自己的 API 登录名和密码。只想发现竞对，就只勾选「竞对在线发现」并保存。</p></div>
+<p>到「设置 → DataForSEO」，填入自己的 API 登录名和密码。新版有三个开关，只需勾选「竞对在线发现」并保存。</p></div>
 <div><h2>2　确认是要查询的那个站</h2>
 <figure class=""><a href="images/online.png" target="_blank" rel="noopener" title="打开原图" aria-label="放大查看 · 美国市场示例项目的付费确认对话框，包含查询范围、预估费用和取消按钮"><img src="images/online.png" alt="美国市场示例项目的付费确认对话框，包含查询范围、预估费用和取消按钮"></a></figure>
 <p>在美国市场的项目点「在线发现」。核对站名、相关词和预计费用。点「确认查询一次」后提交本次任务，保持页面打开。只看说明可点「取消」。</p></div></div>
@@ -315,16 +317,16 @@ Ahrefs,US,example.net,2026-11,430,https://example.net/edit-pdf</pre>
 <p>看本次查询提示或「数据来源」里最近一次在线发现的站名、日期和费用。确认页显示的是预估值，实际金额请以服务商回执或账单为准。请求会发送目标域名、相关词和候选站域名。</p>
 <div class="tip warning"><b>查到一半中断了</b>　先点「刷新」读取本机结果。如果费用未知，去服务商核对账单后再决定是否重试。再次确认查询可能再次扣费。</div>
 <h2>另外几个开关也要留意</h2>
-<p><b>Trends 自动查询 KD</b>　开启以后，采集或补全词表可能付费查询美国英语关键词难度。<br>
+<p><b>找词与 Trends</b>　开启自动补月量或查询 KD 后，更新新词或采集趋势可能产生费用。<br>
 <b>模型网关和 TypeSafe</b>　可能发送关键词、说明或站名并产生费用。启用 TypeSafe 后，打开曾联网更新过的词库也可能触发品牌识别。<br>
 <b>检查本机配置</b>　Ahrefs 和 TypeSafe 的这一按钮只检查本机填写情况，服务商是否允许调用还要看实际响应。停用后已保存的凭据仍留在本机。</p></div>
 <footer><span>新词新站点点通　/　Mac + Chrome</span><span><a href="#contents">返回目录</a><b>14 / 15</b></span></footer>
 </section>
 <section class="sheet" id="help">
-<header><span><b>15</b><strong>维护与排查</strong></span><span>本机源码版　/　0.3.0</span></header>
+<header><span><b>15</b><strong>维护与排查</strong></span><span>本机版　/　0.4.0</span></header>
 <h1>遇到问题，先看这里</h1><p class="lead">插件依赖 Chrome 当前的配置和本机服务。先保留现有记录，找到原因后再处理。</p>
 <div class="body">
-<div class="rows errors"><p><b>点图标打不开侧栏</b><span>在普通网页上点「新词新站点点通 · 源码版」。只看到一条工具栏时点「展开」。到 <code>chrome://extensions</code> 核对已启用、版本和原目录，点「重新加载」，再点图标。</span></p>
+<div class="rows errors"><p><b>点图标打不开侧栏</b><span>在普通网页上点「新词新站点点通」。只看到一条工具栏时点「展开」。到 <code>chrome://extensions</code> 核对已启用、版本和原目录，点「重新加载」，再点图标。</span></p>
 <p><b>显示离线或配对失败</b><span>运行下方的 status，未启动就用 start。运行 pair 重新查看两份码。核对 Chrome 的本机访问权限和版本，再点「设置 → 重新检查」。</span></p>
 <p><b>端口 18793 被占用</b><span>先查是否从另一份源码启动过。确认是自己的旧服务后，回旧目录运行 stop，再从当前目录启动。不要终止来源不明的程序。</span></p>
 <p><b>报表空白或无法采集</b><span>先在同一个 Chrome 窗口打开原表，确认账号、订阅、网站访问权限、语言和筛选。等表格加载再点刷新。看不到表格时，不能判断结果为零。</span></p>

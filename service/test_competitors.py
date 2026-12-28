@@ -46,6 +46,48 @@ class Discovery(unittest.TestCase):
         self.call('edit',dict(domain='mine.com',country='US',seeds=[]))
         self.assertEqual(self.rows(),[])
 
+    def test_track_many_preserves_groups_and_other_projects(self):
+        from unittest.mock import patch
+        self.call('import',dict(reports=[self.report('auto.com')]))
+        for d,status in [('kept.com','tracked'),('skip.com','ignored'),('manual.com','pending')]:
+            self.call('mark',dict(project='mine.com',domain=d,status=status,group='direct',manual=True))
+        body=dict(project='mine.com',group='growth',domains=[
+            'other.second.com','mine.com','kept.com','skip.com','bad host','127.0.0.1',
+            'WWW.AUTO.COM','blog.auto.com','manual.com','a.pages.dev','b.pages.dev'])
+        with patch.object(self.store,'save',wraps=self.store.save) as save:
+            result=self.call('track-many',body)
+            self.assertEqual(result,dict(ok=True,added=4,first='auto.com',duplicate=1,
+                                         own=2,tracked=1,ignored=1,invalid=2))
+            repeat=self.call('track-many',body)
+            self.assertEqual(repeat,dict(result,added=0,tracked=5,first=''))
+            self.assertEqual(save.call_count,1)
+        projects=self.store.read()['projects']
+        self.assertEqual(projects['second.com']['links'],{})
+        links=projects['mine.com']['links']
+        self.assertEqual(set(links),{'auto.com','manual.com','a.pages.dev','b.pages.dev','kept.com','skip.com'})
+        self.assertEqual(links['auto.com'],dict(status='tracked',group='direct',manual=False))
+        self.assertEqual(links['skip.com'],dict(status='ignored',group='direct',manual=True))
+        for d in ('manual.com','kept.com','a.pages.dev','b.pages.dev'):
+            group='growth' if d.endswith('.pages.dev') else 'direct'
+            self.assertEqual(links[d],dict(status='tracked',group=group,manual=True))
+
+    def test_www_as_site_label_is_preserved_for_domain_reports(self):
+        domains=['www.pages.dev','www.co.uk','www.docs.example.com']
+        self.call('track-many',dict(project='mine.com',group='direct',domains=domains))
+        keys={r['d'] for r in self.rows()}
+        self.assertEqual(keys,{'www.pages.dev','www.co.uk','example.com'})
+        for host in domains:
+            result=server.normalize([dict(h=host,via='link')],'')[0]
+            self.assertEqual(result['domain'],self.store.key(host))
+
+    def test_track_many_requires_project_group_and_domain_list(self):
+        body=dict(project='mine.com',group='direct',domains=['other.com'])
+        before=self.store.read()
+        for change in [dict(project='missing.com'),dict(group='invalid'),dict(domains='other.com'),dict(domains=[])]:
+            with self.subTest(change=change):
+                self.assertRaises(ValueError,self.call,'track-many',dict(body,**change))
+        self.assertEqual(self.store.read(),before)
+
     def test_growth_requires_consecutive_months_and_real_related_word(self):
         last=dt.date.today().replace(day=1)
         months=[]
@@ -99,6 +141,70 @@ class Discovery(unittest.TestCase):
         tr={'A':{'':{'2026-01':10,'2026-02':20,'2026-03':30}},
             'B':{'':{'2026-03':40,'2026-04':50}}}
         self.assertEqual(c.best_trend(tr,dt.date(2026,5,15))['source'],'A')
+
+    def test_www_tenant_report_does_not_replace_platform(self):
+        domains=['www.pages.dev','pages.dev','www.co.uk','www.com','www.docs.example.com','docs.example.com']
+        self.call('import',dict(reports=[self.report(d) for d in domains]))
+        reports=self.store.read()['reports']
+        self.assertEqual(len(reports),5)
+        self.assertEqual({r['target']:r['domain'] for r in reports.values()},{
+            'www.pages.dev':'www.pages.dev','pages.dev':'pages.dev','www.co.uk':'www.co.uk',
+            'www.com':'www.com','docs.example.com':'example.com'})
+
+    def test_legacy_www_tenant_slot_is_not_overwritten_by_platform(self):
+        old=self.report('www.pages.dev',['stale'])
+        self.call('import',dict(reports=[old]))
+        data=self.store.read()
+        tenant=data['reports'].popitem()[1]
+        tenant['target']='pages.dev'
+        legacy_key=json.dumps(['','pages.dev','Ahrefs','US',old['date']])
+        data['reports'][legacy_key]=tenant
+        self.store.save(data)
+        self.call('import',dict(reports=[self.report('pages.dev',['platform'])]))
+        self.assertEqual(self.store.read()['reports'][legacy_key],tenant)
+        self.call('import',dict(reports=[self.report('www.pages.dev',['fresh'])]))
+        reports=self.store.read()['reports']
+        self.assertEqual(len(reports),2)
+        self.assertEqual({r['domain']:list(r['rows']) for r in reports.values()},
+                         {'pages.dev':['platform'],'www.pages.dev':['fresh']})
+
+    def test_reimport_cleans_both_www_tenant_slots_without_losing_platform(self):
+        tenant='www.pages.dev'
+        old=self.report(tenant,['stale'])
+        self.call('import',dict(reports=[old]))
+        data=self.store.read()
+        key=lambda host:json.dumps(['',host,'Ahrefs','US',old['date']])
+        data['reports'][key('pages.dev')]=dict(data['reports'][key(tenant)],target='pages.dev')
+        self.store.save(data)
+        def check():
+            reports=self.store.read()['reports']
+            self.assertEqual(len(reports),2)
+            self.assertEqual(list(reports[key(tenant)]['rows']),['fresh'])
+            self.assertEqual({r['domain']:list(r['rows']) for r in reports.values()},
+                             {'pages.dev':['platform'],'www.pages.dev':['fresh']})
+        self.call('import',dict(reports=[self.report('pages.dev',['platform']),self.report(tenant,['fresh'])]))
+        check()
+        self.call('import',dict(reports=[self.report('pages.dev',['platform'])]))
+        check()
+
+    def test_reimport_replaces_only_matching_legacy_www_targets(self):
+        data=self.store.read()
+        def legacy(target, day='2026-03-01', source='Ahrefs', country='US', batch=''):
+            key=json.dumps([batch,target,source,country,day])
+            data['reports'][key]=dict(domain='other.com', target=target, batch=batch, date=day,
+                                      source=source, country=country, rows={'stale':[1,'']})
+            return key
+        replaced=[legacy('www.other.com'),legacy('www.www.other.com')]
+        kept=[legacy('www.blog.other.com'),legacy('www.other.com',day='2026-02-28'),
+              legacy('www.other.com',source='Semrush'),legacy('www.other.com',country='DE'),
+              legacy('www.other.com',batch='mine.com')]
+        self.store.save(data)
+        self.call('import',dict(reports=[self.report('www.www.www.other.com',['fresh'])]))
+        saved=self.store.read()['reports']
+        self.assertTrue(all(k not in saved for k in replaced))
+        self.assertTrue(all(saved[k]==data['reports'][k] for k in kept))
+        self.assertEqual(len(saved),len(kept)+1)
+        self.assertEqual(list(saved[json.dumps(['','other.com','Ahrefs','US','2026-03-01'])]['rows']),['fresh'])
 
     def test_subdomain_does_not_replace_entire_site(self):
         self.call('import',dict(reports=[self.report(d) for d in ('mine.com','other.com')]))

@@ -282,7 +282,8 @@ async function exercise() {
         JSON.parse(query.get('pageFilter'))[0].url,queryDomain('https://'+domain+'/tool')];
     },hotDomain);
     assert.deepEqual(targets,[hotDomain,'docs.example.com','docs.example.com','docs.example.com']);
-    await assert.rejects(panel.evaluate(()=>queryDomain('https://www.com')), /有效域名/);
+    assert.equal(await panel.evaluate(()=>queryDomain('https://www.com')), 'www.com');
+    await assert.rejects(panel.evaluate(()=>queryDomain('https://www')), /有效域名/);
     assert.ok(await search.isVisible());
     await toggleQuickQuery(true);
     await panel.fill('#query-input',term.kw);
@@ -363,9 +364,9 @@ async function exercise() {
       return r.fulfill({response,json:data});
     });
     await panel.click('[data-bl=fill-dr]');
-    await panel.locator('[data-bl=site]').getByText('0',{exact:true}).waitFor();
+    await panel.locator('.bl-rating').getByText('0',{exact:true}).waitFor();
     await panel.getByText(/已更新 1 个来源域名/).waitFor();
-    assert.match(await panel.locator('[data-bl=site]').getAttribute('title'),/2026-12-08/);
+    assert.match(await panel.locator('.bl-rating').getAttribute('title'),/2026-12-08/);
     await capture('dr4-filled');
     await panel.unroute(api+'/sem-backlinks/rows');
     await panel.unroute(api+'/sem-backlinks/dr4');
@@ -422,21 +423,41 @@ async function exercise() {
     await panel.click('#tab-refs');
     await openLinks(go,target,null,async (report,url)=>{
       await capture('backlinks-ready');
+      const other=url.replace(target,'other.example.org');
+      // 只改变绑定标签的查询结果，不发送 onUpdated。撤销跳转后应自动恢复。
+      const historyReads=()=>local.filter(p=>p==='/sem-backlinks/runs' || p==='/sem-backlinks/rows').length;
+      const beforeCancel=historyReads();
+      await panel.evaluate(async ({url,other})=>{
+        const {get,query}=chrome.tabs;
+        const report=(await query({currentWindow:true})).find(t=>t.url===url);
+        const tab=t=>t.id===report.id && window.pendingReport ? {...t,status:'loading',pendingUrl:other} : t;
+        window.pendingReport=true;
+        chrome.tabs.get=async id=>tab(await get(id));
+        chrome.tabs.query=async options=>(await query(options)).map(tab);
+        window.restoreReport=()=>{chrome.tabs.get=get;chrome.tabs.query=query;delete window.pendingReport;};
+      },{url,other});
+      try {
+        await panel.locator('[data-bl=start]:enabled').waitFor({state:'hidden'});
+        await panel.evaluate(()=>{window.pendingReport=false;});
+        await panel.locator('[data-bl=start]:enabled').waitFor();
+        assert.equal(historyReads(),beforeCancel,'撤销未提交的跳转不应重新读取外链或历史');
+      } finally { await panel.evaluate(()=>restoreReport()); }
       await panel.click('[data-bl=report]');
       await panel.waitForFunction(async expected=>(await activeTab())?.url===expected,url);
       await panel.bringToFront();
-      const other=url.replace(target,'other.example.org');
       let finish;
       const pending=new Promise(resolve=>{finish=resolve;});
       await report.route(other,async route=>{await pending;await route.fulfill({body:'Other report'});});
       const requested=report.waitForRequest(other);
-      const moving=report.goto(other);
+      // 请求刻意挂起，导航失败也要先释放拦截，再交给外层关闭测试服务。
+      const moving=report.goto(other).then(()=>null,error=>error);
       await requested;
       try {
         await panel.locator('[data-bl=start]:enabled').waitFor({state:'hidden'});
       } finally {
         finish();
-        await moving;
+        const navigationError=await moving;
+        if (navigationError) throw navigationError;
       }
       assert.equal(await panel.locator('[data-bl=start]:enabled').count(),0);
       await report.goto(url);
@@ -454,17 +475,54 @@ async function exercise() {
     await panel.locator('[data-bl=history]').waitFor();
     await panel.getByText(/已有采集记录，当前没有可展示的外链/).waitFor();
     // 模拟侧栏看到相同 URL 的加载中、完成两次更新。
-    await panel.evaluate(async domain=>{
-      const original=activeTab;
-      const report={id:-1,url:semrushBacklinksUrl(domain)+'&fixture=paused',status:'loading'};
-      activeTab=async()=>({...report});
-      try {
+    let releaseRead;
+    const holdRead=new Promise(resolve=>{releaseRead=resolve;});
+    const pausedRequest=req=>req.url()===api+'/sem-backlinks/runs' && req.postDataJSON().reportUrl?.includes('fixture=paused');
+    let readAttempts=0;
+    const delayCheckpoint=async route=>{
+      if (pausedRequest(route.request())) {
+        if (++readAttempts === 1) await holdRead;
+        else if (readAttempts === 2) return route.fulfill({status:503,json:{error:'断点暂不可用'}});
+      }
+      await route.continue();
+    };
+    await panel.route(api+'/sem-backlinks/runs',delayCheckpoint);
+    try {
+      await Promise.all([panel.waitForRequest(pausedRequest), panel.evaluate(async domain=>{
+        const original=activeTab, get=chrome.tabs.get;
+        const report={id:-1,url:semrushBacklinksUrl(domain)+'&fixture=paused',status:'loading'};
+        activeTab=async()=>({...report});
+        chrome.tabs.get=async id=>id===report.id ? {...report} : get(id);
+        window.restorePaused=()=>{activeTab=original;chrome.tabs.get=get;delete window.pausedReport;};
+        window.pausedReport=report;
         await SemBacklinksPanel.onContext();
         report.status='complete';
+        window.readingCheckpoint=SemBacklinksPanel.onContext();
+      },target)]);
+      // 第一次读取还未完成时跳转，撤销后仍须重新取得同筛选的暂停断点。
+      await panel.evaluate(async ()=>{
+        pausedReport.pendingUrl='https://example.org/';
         await SemBacklinksPanel.onContext();
-      } finally {activeTab=original;}
-    },target);
-    assert.equal(await panel.locator('[data-bl=resume]:enabled').count(),1,'应能继续同一筛选的暂停采集');
+      });
+      releaseRead();
+      await panel.evaluate(async ()=>{
+        await readingCheckpoint;
+        delete pausedReport.pendingUrl;
+        await SemBacklinksPanel.onContext();
+      });
+      assert.equal(readAttempts,2,'首次读取失效后应补查');
+      assert.equal(await panel.locator('[data-bl=resume]:enabled').count(),0);
+      // 503 不能当成已核实的空结果。只改变标签状态，等待插件自行发现并恢复。
+      await panel.evaluate(()=>{pausedReport.pendingUrl='https://example.org/';});
+      await panel.locator('[data-bl=start]:enabled').waitFor({state:'hidden'});
+      await panel.evaluate(()=>{delete pausedReport.pendingUrl;});
+      await panel.locator('[data-bl=resume]:enabled').waitFor();
+      assert.equal(await panel.locator('[data-bl=resume]:enabled').count(),1,'应能继续同一筛选的暂停采集');
+    } finally {
+      releaseRead();
+      await panel.unroute(api+'/sem-backlinks/runs',delayCheckpoint);
+      await panel.evaluate(()=>restorePaused());
+    }
     await panel.click('#tab-words');
   }
   async function interceptReportOpens() {
@@ -492,7 +550,8 @@ async function exercise() {
       all.filter(t=>t.url===url || t.pendingUrl===url).map(t=>t.id)),expected);
     if (hasHistory) {
       await panel.waitForFunction(n=>document.querySelector('[data-bl-results]')?.textContent.startsWith(n+' 条外链'),count);
-      assert.equal(await panel.inputValue('[data-bl=kind]'),'domain');
+      assert.equal(await panel.locator('[data-bl=kind]').count(),0);
+      assert.equal(await panel.locator('[data-bl=query]').getAttribute('aria-label'),'目标域名');
       assert.equal(await panel.inputValue('[data-bl=query]'),domain);
       assert.deepEqual(await tabs(),[],'已采集过的站点留在本机历史');
     } else {
@@ -520,6 +579,35 @@ async function exercise() {
     const page=await browser.newPage();
     const native=await panel.evaluateHandle(()=>activeTab);
     try {
+      // 多月报表只有「规模」，不能冒充 28 天流量。链接只替换路径里的周期。
+      const multi='https://sim.3ue.co/#/organicsearch/pageAnalysis/website-keyword-v2/*/999/6m?key=fixture.example'+
+        '&pageFilter=%5B%7B%22url%22%3A%22fixture.example%22%2C%22searchType%22%3A%22domain%22%7D%5D'+
+        '&webSource=Total&IncludeBranded=false&IncludeNoneBranded=true&Change=New&selectedPageTab=Organic&comparedDuration=';
+      const report28=multi.replace('/999/6m?', '/999/28d?');
+      const mockTable=route=>route.fulfill({contentType:'text/html; charset=utf-8',body:
+        '<table><thead><tr><th>关键词</th><th>KD</th><th data-automation-field-header="kwVolume">规模</th>'+
+        '<th>平均体量</th></tr></thead><tbody><tr><td>sample</td><td>0</td><td>1200</td><td>100</td></tr></tbody></table>'});
+      await page.route('https://sim.3ue.co/**',mockTable);
+      await page.goto(multi);
+      await panel.evaluate(url=>{
+        activeTab=async()=>(await chrome.tabs.query({url:'https://sim.3ue.co/*'})).find(t=>t.url===url);
+      },multi);
+      await panel.click('#tab-hot');
+      const changePeriod=panel.locator('[data-hot-period="28d"]');
+      await changePeriod.waitFor();
+      assert.equal(await changePeriod.getAttribute('href'),report28);
+      assert.equal(await page.locator('.pk-hot-orange, .pk-hot-red').count(),0);
+      assert.equal(await panel.locator('[data-act=collect]').count(),0);
+      const openerTabId=await panel.evaluate(async ()=>(await activeTab()).id);
+      await interceptReportOpens();
+      const opened=browser.waitForEvent('page');
+      await changePeriod.click();
+      const newReport=await opened;
+      assert.deepEqual(await panel.evaluate(()=>{restoreCreate();return reportOpens;}),[{url:report28,active:true,openerTabId}]);
+      assert.equal(page.url(),multi);
+      await newReport.close();
+      await page.unroute('https://sim.3ue.co/**',mockTable);
+      await page.goto('about:blank');
       await page.route('https://sim.3ue.co/**',route=>route.fulfill({contentType:'text/html; charset=utf-8',
         body:'<!doctype html><meta charset="utf-8"><table><thead><tr><th>关键词</th><th>KD</th>'+
           '<th>28 天流量</th><th>平均体量</th></tr></thead><tbody>'+
@@ -542,6 +630,7 @@ async function exercise() {
       }
       await panel.click('#tab-hot');
       await checkHot('100');
+      assert.equal(await changePeriod.count(),0);
       await checkQuickQuery();
       await toggleQuickQuery(true);
       await target.selectOption('200');

@@ -9,6 +9,7 @@ import uuid
 from contextlib import contextmanager
 from pathlib import Path
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit, unquote
+import backlink_analysis
 
 
 def host(value):
@@ -92,6 +93,7 @@ class Store:
     def __init__(self, path, site_key, *, initialize=True):
         self.path = Path(path)
         self.site_key = site_key
+        self.channels = backlink_analysis.Channels(self.path)
         if not initialize:
             return
         self.path.parent.mkdir(parents=True, exist_ok=True)
@@ -205,6 +207,8 @@ class Store:
         return out
 
     def append(self, req):
+        if type(req.get('discoverEntries', False)) is not bool:
+            raise ValueError('入口查找选项无效')
         capture = text(req.get('id'), 64, '采集 ID')
         page = integer(req.get('page'), 1, 100000, '页码')
         revision = integer(req.get('revision'), 0, 100000, '进度版本')
@@ -247,7 +251,33 @@ class Store:
             db.execute('UPDATE captures SET savedPages=?,revision=revision+1,rowCount=rowCount+?,state=?,updatedAt=? WHERE id=?',
                        (page, len(rows), 'complete' if page == pages else 'paused',
                         observed, capture))
-            return self.meta(db.execute('SELECT * FROM captures WHERE id=?', (capture,)).fetchone())
+            saved = self.meta(db.execute('SELECT * FROM captures WHERE id=?', (capture,)).fetchone())
+        # 整批最后一页提交成功后才找入口。入口补充不参与断点事务。
+        if saved['state']=='complete' and req.get('discoverEntries') and saved['rowCount']:
+            try:
+                self.find_entries({'runId': capture})
+            except (sqlite3.Error, ValueError, RuntimeError):
+                saved['entryWarning'] = '自动查找入口未启动，可在外链列表重试。'
+        return saved
+
+    def entry_status(self, req):
+        _, pending, _, generation = self.channels.snapshot()
+        return {'pending':len(pending), 'generation':generation}
+
+    def find_entries(self, req):
+        if set(req) == {'domain','through'}:
+            cte, args, _ = self._unique(req, False, completed=True)
+            with self.db(read_only=True) as db:
+                return self.channels.start(backlink_analysis.candidate_rows(db,cte,args))
+        if set(req) != {'runId'}:
+            raise ValueError('请选择已完成的采集记录')
+        run = self.get(req['runId'])
+        if run['state'] != 'complete':
+            raise ValueError('请完成采集后再找入口')
+        with self.db(read_only=True) as db:
+            rows = db.execute('''SELECT sourceSite,sourceHost,sourceUrl,sourceTitle,anchorText
+                               FROM observations WHERE capture=? ORDER BY ordinal''',(run['id'],))
+            return self.channels.start(rows)
 
     def verify(self, req):
         """续采只核对已存页的来源集合；源站改选链接时也不重写旧观测。"""
@@ -334,9 +364,11 @@ class Store:
                 db.execute('DELETE FROM reusable_sources WHERE sourceUrl=?',(url,))
         return {'sourceUrl':url,'reusable':enabled}
 
-    def _unique(self, req, only_reusable):
+    def _unique(self, req, only_reusable, *, completed=False):
         predicate, args = self._domain_filter(req, 'c.domain')
         terms = [predicate] if predicate else []
+        if completed:
+            terms.append("c.state='complete'")
         reusable = 'EXISTS(SELECT 1 FROM reusable_sources r WHERE r.sourceUrl=o.sourceUrl)'
         if only_reusable:
             terms.append(reusable)
@@ -423,22 +455,34 @@ class Store:
             marker_revision = self.marker_revision(db)
             if revision is not None and revision != marker_revision:
                 raise ValueError('可复用标记已更新，请刷新后重试')
-            total, domains = db.execute(cte+'SELECT COUNT(*),COUNT(DISTINCT reportDomain) FROM unique_rows', args).fetchone()
-            select = 'SELECT * FROM unique_rows'
+            analysis = None
+            table = 'unique_rows'
+            if req.keys() & backlink_analysis.FILTER_KEYS:
+                # 暂停批次仍可查看，补查只针对已完成批次。先筛完成状态再去重。
+                complete_scope = None
+                if req.get('domain') and not only_reusable and not req.get('runId'):
+                    complete_scope = self._unique({**req, 'through': through},False,completed=True)[:2]
+                cte, selected, analysis = backlink_analysis.analyze(db,self.channels,req,cte,args,complete_scope)
+                table = 'channel_rows'
+            total, domains = db.execute(cte+f'SELECT COUNT(*),COUNT(DISTINCT reportDomain) FROM {table}', args).fetchone()
+            select = f'SELECT * FROM {table}'
             if has_ratings:
                 timed = 'fetchedAt' in {r[1] for r in db.execute('PRAGMA dr_cache.table_info(ratings)')}
                 stamp = ("CASE WHEN typeof(dr.fetchedAt)='integer' AND dr.fetchedAt>0 "
                          "THEN dr.fetchedAt/1000000 END") if timed else 'NULL'
-                select = (f"SELECT unique_rows.*,{stamp} AS sourceDrAt,CASE WHEN typeof(dr.score) IN ('integer','real') "
-                          'AND dr.score BETWEEN 0 AND 100 THEN dr.score END AS sourceDr FROM unique_rows '
-                          'LEFT JOIN dr_cache.ratings dr ON dr.domain=unique_rows.sourceSite')
+                select = (f"SELECT u.*,{stamp} AS sourceDrAt,CASE WHEN typeof(dr.score) IN ('integer','real') "
+                          f'AND dr.score BETWEEN 0 AND 100 THEN dr.score END AS sourceDr FROM {table} u '
+                          'LEFT JOIN dr_cache.ratings dr ON dr.domain=u.sourceSite')
             elif with_dr:
-                select = 'SELECT *,NULL AS sourceDr FROM unique_rows'
+                select = f'SELECT *,NULL AS sourceDr FROM {table}'
             rows = db.execute(cte + select + f' ORDER BY {ordering} LIMIT ? OFFSET ?', [*args,limit,offset])
             items = [{k:v for k,v in dict(row).items() if k not in ('seq','rn','linkKey')} for row in rows]
             for item in items:
                 item['reusable'] = bool(item['reusable'])
+            if analysis:
+                backlink_analysis.enrich(db,items,through,selected)
         return {'items':items, 'total':total, 'sourceDomainCount':domains, 'offset':offset, 'through':through,
+                **({'analysis':analysis} if analysis else {}),
                 'reusableRevision':marker_revision, **({'drRevision':dr_revision} if with_dr else {})}
 
     def sites(self, req):

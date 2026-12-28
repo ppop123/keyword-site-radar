@@ -10,6 +10,7 @@ from urllib.parse import unquote, urljoin, urlsplit
 import ai
 import apiconfig
 from competitor_live import GENERIC_LABELS
+from site_domains import same_site, without_www
 import sitemap
 
 
@@ -33,8 +34,10 @@ def _same_site(url, domain, *, link_only=False):
     if len(url) > 2048 or re.search(r"[\s\\\x00-\x1f\x7f]", url):
         return False
     parts = urlsplit(url)
-    origin = domain.removeprefix("www.")
-    if (parts.scheme != "https" or parts.hostname not in (origin, "www." + origin)
+    # 仅允许原主机和同站的 www 别名互跳。平台与 www 租户不能互跳。
+    peer = domain[4:] if domain.startswith("www.") else "www." + domain
+    if (parts.scheme != "https" or (parts.hostname != domain
+            and (parts.hostname != peer or not same_site(domain, peer)))
             or parts.username is not None or parts.port not in (None, 443)):
         return False
     # 跳转地址可能把登录路由放在查询参数或片段内。解码仅用于检查，不重写请求。
@@ -156,7 +159,7 @@ _NOISE = re.compile(
 def _clean(text, domain):
     text = " ".join(text.lower().split()).strip(" .!?。！")
     text = re.sub(r"^(?:(?:free|best|online|the|our) )+|(?: (?:online|free|for free|and more))+$", "", text)
-    brand = domain.removeprefix("www.").split(".")[0]
+    brand = without_www(domain).split(".")[0]
     if brand not in GENERIC_LABELS:
         text = re.sub(r"\b(?:by )?" + re.escape(brand) + r"\b", "", text).strip()
     if (not 3 <= len(text) <= 80 or not re.fullmatch(r"[\w +'-]+", text) or _NOISE.search(text) or _LOGIN_TEXT.search(text)
@@ -222,15 +225,15 @@ def _model(domain, terms, conf):
     suggestions = {}
     rivals = result.get("suggestions")
     if isinstance(rivals, list):
+        own = without_www(domain)
         for item in rivals[:6]:
             if not isinstance(item, dict) or not isinstance(item.get("domain"), str):
                 continue
-            rival = item["domain"].lower().strip().removeprefix("www.")
+            rival = without_www(item["domain"].strip())
             term = item.get("term")
             term = _clean(term, domain) if isinstance(term, str) else ""
-            own = domain.removeprefix("www.")
             if (_public_name(rival) and key not in rival and rival != own
-                    and not rival.endswith("." + own) and term in selected):
+                    and not (rival.endswith("." + own) and same_site(rival, own)) and term in selected):
                 suggestions.setdefault(rival, {"domain":rival, "term":term})
     return {"terms":selected, "source":"model", "warning":"", "suggestions":list(suggestions.values())}
 

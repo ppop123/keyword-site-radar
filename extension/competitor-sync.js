@@ -42,14 +42,16 @@ const CompetitorSync = (() => {
     }
   }
 
-  function* batches(reports,warnings) {
+  const fits=report=>encoder.encode(JSON.stringify({reports:[report]})).length<=limit;
+  function* batches(reports,warnings,oversized) {
     const envelope='{"reports":[]}'.length;
     let items=[], size=envelope;
     for (const report of reports) {
       const json=JSON.stringify(report);
       const bytes=encoder.encode(json).length;
       if (envelope+bytes>limit) {
-        warnings.push(report.domain+' 的 Ahrefs 报表超过 16 MB，已跳过。');
+        oversized.push(report.id);
+        warnings.push(report.domain+' 的 Ahrefs 报表超过 16 MB，请缩小采集范围后重新采集。');
         continue;
       }
       if (items.length && size+1+bytes>limit) {
@@ -66,12 +68,14 @@ const CompetitorSync = (() => {
   async function sync() {
     return navigator.locks.request('competitor-sync',async ()=>{
       let data=await call('state');
-      const warnings=[];
+      const warnings=[],oversized=[];
+      let repairs=null;
       const progress={changed:false,warnings};
       try {
         const batch=await CompetitorAhrefs.collect(data.known);
         warnings.push(...batch.warnings);
-        for (const items of batches(batch.reports,warnings)) await importBatch(items,progress);
+        repairs=batch.repairs;
+        for (const items of batches(batch.reports,warnings,oversized)) await importBatch(items,progress);
       } catch (e) {
         warnings.push('Ahrefs 同步未完成。'+e.message);
       }
@@ -80,8 +84,8 @@ const CompetitorSync = (() => {
         try { data=await call('state'); }
         catch (e) { warnings.push('报表已导入，暂时显示同步前的数据。'+e.message); }
       }
-      return {data,warnings};
+      return {data,warnings,repairs,oversized};
     });
   }
-  return {call,sync,changes};
+  return {call,sync,changes,fits};
 })();

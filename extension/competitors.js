@@ -1,6 +1,7 @@
 'use strict';
 const $ = id=>document.getElementById(id);
 const icons={
+ open:'M14 4h6v6 M10 14 20 4 M19 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h6',
  radar:'M20 12a8 8 0 1 1-8-8 M16 12a4 4 0 1 1-4-4 M12 12 20 4 M12 12h.01',
  grid:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z', plus:'M12 5v14 M5 12h14',
  chev:'m9 6 6 6-6 6',back:'m15 6-6 6 6 6',down:'m6 9 6 6 6-6',up:'m6 15 6-6 6 6',
@@ -19,11 +20,28 @@ const mark=(n,s=30)=>`<span class="mark" style="--sz:${s}px;--bg:${colors[n%colo
 
 const modes={pending:'待确认',tracked:'已跟踪',ignored:'已忽略'},groups={direct:'直接竞对',growth:'增长参考'};
 const num=n=>n.toLocaleString('en-US',{maximumFractionDigits:1});
+const shortNum=n=>n.toLocaleString('en',{notation:'compact',maximumFractionDigits:1});
 const rows=s=>s.rows;
 const count=(s,status='pending',group='')=>rows(s).filter(r=>r.status===status&&(!group||r.group===group)).length;
+function filteredRows(){
+ const candidates=rows(site).filter(r=>r.status===status&&r.group===group);
+ const strong=candidates.filter(r=>r.shared>=2);
+ const canFilter=group==='direct'&&strong.length>0&&strong.length<candidates.length;
+ return {canFilter,strong,list:canFilter&&sharedOnly?strong:candidates};
+}
 let sites=[],site,status='pending',group='direct',chosen='',expanded='',overview=false,focus=false,noticeTimer;
 let busy=false, deferred=null, pendingChange=false, take=25, refreshJob, liveReceipt, warnings=[], running=false, loadId=0;
 let sharedOnly=false;
+let repairTasks=[], knownReports=[], oversized=[], repairProgress='', repairError='';
+const sizeKey=r=>['ahrefs-oversize-v1',r.target,r.mode,r.country,r.date].join('|');
+function pendingRepairs(blocked=[]){
+ return CompetitorAhrefs.plan(repairTasks,knownReports,site).filter(r=>{
+  if(oversized.includes(r.id))return false;
+  const limit=!r.id&&localStorage.getItem(sizeKey(r));
+  if(limit)blocked.push(r.domain+' · '+limit+'，请在 Ahrefs 缩小范围后手动采集。');
+  return !limit;
+ });
+}
 const market=s=>s.country==='US'?'美国':s.country==='WW'?'全球':s.country;
 const btn=(cmd,label,cls='',value='',attrs='')=>`<button type="button" data-cmd="${cmd}" data-value="${esc(value)}" class="${cls}" ${attrs}>${label}</button>`;
 const flag=v=>'aria-pressed="'+v+'"';
@@ -36,8 +54,9 @@ const siteList=()=>(sites.length>3?'<input type="search" data-filter-sites place
 document.addEventListener('input',e=>{
  if(!e.target.matches('[data-filter-sites]'))return;
  const q=e.target.value.trim().toLowerCase();
+ const matches=ReportHost.matchDomain(q);
  for(const el of e.target.parentNode.querySelectorAll('[data-cmd=site]')){
-  el.hidden=!el.querySelector('.domain').textContent.toLowerCase().includes(q);
+  el.hidden=!matches(el.dataset.value)&&!el.querySelector('.domain').textContent.toLowerCase().includes(q);
  }
 });
 function allSites(){
@@ -63,20 +82,27 @@ function card(d,n=28){
  for(const ch of d)code=(code*31+ch.charCodeAt(0))%colors.length;
  return mark(code,n);
 }
+function repairBanner(){
+ const blocked=[],list=pendingRepairs(blocked);
+ const note=blocked.length?'<div class="banner">'+esc(blocked.join(' '))+'</div>':'';
+ if(!list.length&&!repairProgress)return note;
+ const first=list.find(task=>task.country)||list[0];
+ const label=first?(first.domain+(list.length>1?' 等 '+list.length+' 份报表':' · '+(first.country?market(first):'全球'))):'';
+ const message=repairProgress||repairError||('Ahrefs · '+label+' 待修复');
+ return '<div class="banner split"><span class="grow">'+esc(message)+'</span>'+
+   btn('repair-ahrefs',repairProgress?'修复中…':repairError?'重试':'修复','solid','',repairProgress?'disabled':'')+'</div>'+note;
+}
 function render(){
  const header=`<header class="top"><div class="row brand"><span class="logo">${icon('radar',20)}</span>竞对</div>
  <div class="split">${btn('refresh',icon('refresh',14)+'刷新','muted') }${btn('import','导入','muted') }${btn('help','数据来源','muted')}
  ${window.top===window?'':btn('window','独立页 ↗','muted loads')}</div></header>`;
- const banner=warnings.length?`<div class="banner">${esc(warnings.join(' '))}</div>`:'';
+ const banner=repairBanner()+(warnings.length?`<div class="banner">${esc(warnings.join(' '))}</div>`:'');
  if(!site){
   $('app').innerHTML=header+banner+`<div class="todo blank"><h2>先添加你的网站</h2><p class="muted">只要自己的域名，就能从已有排名和公开首页找词，再找提供相同功能的站。</p>${addSite()}</div>`;
   return;
  }
- const candidates=rows(site).filter(r=>r.status===status&&r.group===group);
- const strong=candidates.filter(r=>r.shared>=2);
- const canFilter=group==='direct'&&strong.length>0&&strong.length<candidates.length;
+ const {canFilter,strong,list}=filteredRows();
  if(!canFilter)sharedOnly=false;
- const list=sharedOnly?strong:candidates;
  const current=list.find(r=>r.d===chosen)||list[0];
  chosen=current?.d||'';
  $('app').innerHTML=header+banner+`<div class="main">
@@ -94,8 +120,10 @@ ${discoveryInfo(site)}
  <div class="split switchrow"><div class="switch">${Object.entries(groups).map(([k,v])=>btn('group',icon(k==='direct'?'direct':'chart')+v+'<span class="num">'+count(site,status,k)+'</span>',group===k?'active':'',k,flag(group===k))).join('')}</div>
  <span class="muted row">${icon('globe',14)} ${market(site)} · 自然搜索</span></div>
  ${current?`<div class="board"><div class="resultscol"><div class="results">
- <div class="caption split">${canFilter?btn('filter','至少 2 个共同词 · '+strong.length+' 站','filter','','aria-pressed="'+sharedOnly+'"')+`<span>${sharedOnly?'点击取消筛选':'点击筛选'}</span>`:
-  `<span>${group==='direct'?'按共同词和相关词匹配':'连续两个月上涨的同类站'}</span><span>${group==='direct'?'命中词数':'月增幅'}</span>`}</div>
+ ${canFilter?`<div class="caption">${btn('filter','至少 2 个共同词 · '+strong.length+' 站','filter','',flag(sharedOnly))}</div>`:''}
+ <div class="colhead"><span>#</span><span class="row wrap">网站 · ${list.length} 个
+ ${status==='pending'?btn('track-many','全部跟踪','row-action'):''}</span>
+ <span>${group==='direct'?'匹配词':'月增幅'}</span></div>
  ${list.slice(0,take).map(candidate).join('')}</div>
  ${list.length>take?btn('more','查看更多 · 还有 '+(list.length-take)+' 站','btn more'):''}
  <div class="small under">${group==='direct'?'共同词按同源、同地区、同批次的排名计算。只命中相关词的站需再核实。':'比较连续完整月的整站自然流量估算。'}</div></div>
@@ -119,7 +147,8 @@ function discoveryInfo(s){
  <p class="muted">首页和 AI 识别的词用于找站。只有排名报表才能证明搜索位次。</p></details>
  ${clues.length?`<details class="clues"><summary>站点线索 · ${clues.length} <span class="muted">待核实</span></summary>
  <p>以下线索未验证排名和增长。AI 建议的域名可能不存在。</p>
- ${clues.map(x=>`<div class="clue"><div class="grow domain"><b>${esc(x.d)}</b>
+ ${btn('track-clues','全部加入竞对 · '+clues.length,'link')}
+ ${clues.map(x=>`<div class="clue"><div class="grow domain"><b>${keywordReport(x.d)}</b>
  <small class="small">${esc(x.source)}${x.at?' · '+new Date(x.at).toLocaleDateString('zh-CN'):''}　${esc(x.term)}</small></div>
  ${btn('clue','查看线索','soft',x.d)}</div>`).join('')}</details>`:''}</div>`;
 }
@@ -141,10 +170,10 @@ function summary(r){
  return `它的「${esc(m.kw)}」排第 ${m.position}。命中相关词，未看到你的同批排名。`;
 }
 function controls(r,quick=false){
- const b=quick?'soft':'solid';
- if(r.status==='pending')return btn('ignore','忽略',quick?'muted':'btn',r.d)+btn('track',icon('plus',14)+'跟踪',b,r.d);
+ const b=quick?'row-action':'solid',secondary=quick?'row-action secondary':'btn';
+ if(r.status==='pending')return btn('ignore','忽略',secondary,r.d)+btn('track',(quick?'':icon('plus',14))+'跟踪',b,r.d);
  if(r.status==='ignored')return btn('restore','恢复到待确认',b,r.d);
- return btn('restore','移回待确认',quick?'muted':'btn',r.d)+btn('move','移至'+groups[r.group==='direct'?'growth':'direct'],b,r.d);
+ return btn('restore','移回待确认',secondary,r.d)+btn('move','移至'+groups[r.group==='direct'?'growth':'direct'],b,r.d);
 }
 
 function pageLink(url,label=''){
@@ -153,12 +182,45 @@ function pageLink(url,label=''){
 function mapText(m){
  return !m?'未更新':m.error?esc(m.error):m.added!=null?`${m.day} · 新增 ${num(m.added)} 页，移除 ${num(m.removed)} 页`:m.day?`${m.day} · 已记录 ${num(m.n)} 页，等待下次比较`:'尚未采集站点地图';
 }
-function candidate(r){
- const metric=r.group==='growth'?`<span class="stat ${r.trend?.up?'green':''}"><b>${fmtPct(r.trend)}</b></span>`:!r.matched?'<span class="muted">待复核</span>':`<span class="stat"><b>${r.shared||r.matched}</b> ${r.shared?'共同词':'相关词'}</span>`;
- const change=r.status==='tracked'?`<p class="small">${mapText(r.map)}</p>`:'';
+function keywordReport(d){
+ return `<a class="keyword-report" href="${esc(domainUrl(d))}" target="_blank" rel="noopener noreferrer" title="查看 ${esc(d)} 全球近 28 天的新进非品牌自然词">${esc(d)}</a>`;
+}
+function rowEvidence(r,compact=false){
+ const m=r.matches.find(x=>x.mine&&x.position<x.mine)||r.matches[0];
+ if(r.group==='growth'&&r.trend){
+  const h=r.trend.history;
+  if(compact)return shortNum(h.at(-2)[1])+'→'+shortNum(h.at(-1)[1]);
+  return '月流量 '+num(h.at(-2)[1])+' → '+num(h.at(-1)[1]);
+ }
+ if(m)return m.kw+' · 对方第 '+m.position+(m.mine?'，我第 '+m.mine:'');
+ return r.manual?'手动添加 · 暂无排名':'暂无匹配排名';
+}
+function mapBrief(m){
+ if(m?.error)return '地图异常';
+ if(m?.added!=null)return m.added||m.removed?'地图 +'+shortNum(m.added)+' / −'+shortNum(m.removed):'地图无增删';
+ if(m?.n!=null)return '地图 '+shortNum(m.n)+' 页';
+ return m?'地图未采集':'地图未更新';
+}
+function candidate(r,index){
+ const domain=esc(r.d),evidence=esc(rowEvidence(r,true));
+ const tracked=r.status==='tracked';
+ const change=tracked?'<span class="map-brief">'+mapBrief(r.map)+'</span>':'';
+ const modified=tracked&&r.map?.relastmod?' · '+num(r.map.relastmod)+' 页的修改日期有变化':'';
+ const title=esc(rowEvidence(r))+(tracked?' · 站点地图 · '+mapText(r.map)+modified:'');
+ const flow=r.group==='growth'&&r.trend?'<span class="flow-label">月流量 </span>':'';
+ const metric=r.group==='growth'?(r.trend?.pct==null?'—':fmtPct(r.trend)):
+  r.shared?num(r.shared)+' 共同词':r.matched?num(r.matched)+' 相关词':'—';
+ const home=`<a class="home" href="https://${domain}/" target="_blank" rel="noopener noreferrer" title="打开 ${domain}" aria-label="打开 ${domain}">${icon('open',14)}</a>`;
+ const backlinks=window===window.top?
+  `<a class="row-action" href="backlinks.html?q=${encodeURIComponent(r.d)}" target="_blank" rel="noopener noreferrer">外链</a>`:
+  btn('backlinks','外链','row-action',r.d);
+ const pick=flag(chosen===r.d)+' aria-label="查看 '+domain+' 的依据"';
  return `<article class="candidate ${chosen===r.d?'selected':''}">
- ${btn('pick',`<span class="row">${card(r.d)}<span class="domain grow">${esc(r.d)}</span>${metric}<span class="arrow">${icon('chev',16)}</span></span><p>${summary(r)}</p>${change}`,'pick',r.d,flag(chosen===r.d))}
- <div class="compact"><div class="quick">${btn('pick','查看依据','link first',r.d)}${controls(r,true)}</div></div></article>`;
+ <span class="c-rank">${index+1}</span>
+ <span class="dname">${keywordReport(r.d)}${home}${backlinks}${btn('pick','依据','row-action',r.d,pick)}</span>
+ <span class="c-share">${metric}</span>
+ <div class="tools">${btn('pick','<span>'+flow+evidence+'</span>'+change,'pick',r.d,'title="'+title+'"')}
+ <div class="quick">${controls(r,true)}</div></div></article>`;
 }
 function trend(t){
  const max=Math.max(1,...t.history.map(row=>row[1]));
@@ -186,11 +248,11 @@ function detail(r){
  const other=sites.filter(s=>s!==site).map(s=>[s,rows(s).find(e=>e.d===r.d)]).filter(pair=>pair[1]);
  const m=r.matches[0], info=m?`${esc(m.source)} · ${m.date} 报表`:'暂无排名报表';
  return `<div class="compact">${btn('back',icon('back')+'返回'+groups[group],'back')}</div>
- <div class="row detailtop">${card(r.d,36)}<div class="grow domain"><b>${pageLink('https://'+r.d+'/',r.d)}</b>
+ <div class="row detailtop">${card(r.d,36)}<div class="grow domain"><b>${keywordReport(r.d)}</b>
  <small class="small">${r.manual?'手动添加':!r.qualified?'待复核':r.shared?'自动发现':'相关词匹配'} · ${modes[status]}</small></div>
  <span class="tag ${group==='growth'?'up':''}">${groups[group]}</span></div>
  <p class="intro">${summary(r)}</p><div class="small">${info}</div>
- <div class="actions row">${controls(r)}</div>
+ <div class="actions row wrap">${pageLink('https://'+r.d+'/','网站首页')}${controls(r)}</div>
  ${r.status==='tracked'?`<section><h3 class="split">站点地图 ${btn('scan',running?'更新中…':'更新','soft',r.d,running?'disabled':'')}</h3>
  <p class="muted">${mapText(r.map)}</p><div class="small">${r.map?.base?'与 '+r.map.base+' 比较':''}</div>
  ${r.map?.relastmod!=null?`<div class="small">${r.map.relastmod} 页的修改日期有变化</div>`:''}
@@ -227,7 +289,9 @@ function editor(title,body,label,save){
   $('modal').querySelectorAll('button,input,select,textarea').forEach(x=>x.disabled=true);
   try{
    const message=await save(data,f);
-   $('modal').close();scrollTo(0,0);if(message)toast(message);
+   $('modal').close();scrollTo(0,0);
+   if(typeof message==='function')message();
+   else if(message)toast(message);
   }catch(err){
    $('error').textContent=err.message;
    $('modal').querySelectorAll('button,input,select,textarea').forEach(x=>x.disabled=false);
@@ -238,19 +302,25 @@ function editor(title,body,label,save){
 }
 const call=CompetitorSync.call;
 let initialized=false,stats={};
-async function load(sync=false,d='',target=''){
+async function load(sync=false,d='',target='',showList=false){
  const id=++loadId;
  const result=sync?await CompetitorSync.sync():{data:await call('state')};
  if(id!==loadId)return;
  const data=result.data;
  stats={reports:data.reports,months:data.months,aiReady:data.aiReady};
- if(sync)warnings=result.warnings;
+ knownReports=data.known;
+ if(sync){
+  warnings=result.warnings;
+  if(result.repairs){repairTasks=result.repairs;oversized=result.oversized;repairError=''}
+  else if(repairProgress)throw Error('未能读取本机报表，请重试。');
+ }
  liveReceipt=data.receipt;running=data.running;
  const last=d||site?.d||localStorage.getItem('selectedCompetitorSite');
  sites=data.sites.map((s,n)=>({...s,n}));
  const s=sites.find(x=>x.d===last)||sites[0];
  if(s&&(d||site?.d!==s.d))openSite(s,s.rows.find(r=>r.d===target));
  else site=s;
+ if(showList)focus=false;
  if(focus&&!site?.rows.some(r=>r.d===chosen&&r.status===status&&r.group===group))focus=false;
  render();initialized=true;
  if(deferred){const value=deferred;deferred=null;receiveCompetitor(value)}
@@ -276,7 +346,8 @@ function discoveryForm(value={},again=false){
  const extra=value.keyword?[value.keyword]:[];
  const fields=again?`<p class="note">${esc(site.homepage||d)} · ${market(site)}</p>`:
   `<label>我的域名<input name="domain" required maxlength="300" placeholder="例如 example.com" autocomplete="off"></label>
-  ${extra.length?`<p class="note">同时保留这个词　${esc(extra[0])}</p>`:''}`;
+  ${extra.length?`<p class="note">同时保留这个词　${esc(extra[0])}</p>`:''}
+  ${value.domains?`<p class="note">先添加自己的站点，再确认要跟踪的 ${value.domains.length} 个域名。</p>`:''}`;
  editor(again?'重新发现':'添加我的站',fields+`<p class="muted">${again?'':'默认美国市场，保存后可编辑。'}先匹配本机排名，再读取本站公开首页，自动找词和同类站。</p>
  <label class="opt"><input type="checkbox" name="localOnly">仅用本机数据</label>
  ${stats.aiReady?`<label class="opt"><input type="checkbox" name="useAi">使用 AI 提炼关键词</label>
@@ -299,6 +370,7 @@ function discoveryForm(value={},again=false){
   }
   try{await load(false,domain)}
   catch(e){showError(Error('项目已保存，读取结果失败。请点「刷新」，不要重复提交。'+e.message));return}
+  if(value.domains)return ()=>trackMany(value);
   return '已匹配本机报表 · '+count(site)+' 个待确认';
  });
  const form=$('editor');
@@ -330,8 +402,31 @@ function form(type,value={}){
  return '已匹配本机报表 · '+count(site)+' 个待确认';
  });
 }
+function trackMany({domains,source,initialGroup='direct'}){
+ const options=Object.entries(groups).map(([k,label])=>`<option value="${k}" ${initialGroup===k?'selected':''}>${label}</option>`).join('');
+ editor('批量加入竞对',`<p class="note">${esc(source)} · 筛选出 ${domains.length} 个域名</p>
+ <div class="batch-list" tabindex="0">${esc(domains.join('\n'))}</div>
+ ${selectSite()}<label>新站归入<select name="type">${options}</select></label>
+ <p class="small">已有分组保持不变。自动跳过重复域名、自有站、已跟踪和已忽略的站。只在本机保存。</p>`,
+ '全部加入跟踪',async data=>{
+  const project=data.get('project');
+  let result;
+  try{result=await call('track-many',{project,domains,group:data.get('type')})}
+  catch(e){
+   if(e.message==='不支持的操作')throw Error('请先在源码目录执行 python3 manage.py restart 重启本机服务，再点一次加入。');
+   throw e;
+  }
+  const reasons={own:'自有站',duplicate:'重复',tracked:'已跟踪',ignored:'已忽略',invalid:'无效'};
+  const skipped=Object.entries(reasons).filter(([k])=>result[k]).map(([k,v])=>v+' '+result[k]);
+  const message=[project,'新增跟踪 '+result.added+' 站',...skipped].join(' · ');
+  try{await load(false,project,result.first,true)}
+  catch(e){showError(Error(message+'。读取最新结果失败，请点「刷新」。'+e.message));return}
+  return message;
+ });
+}
 function receiveCompetitor(value){
  if(!initialized||busy){deferred=value;return}
+ if(value.domains)return site?trackMany(value):discoveryForm(value);
  if(value.domain){
   if(!site)return showDialog('先添加你的站点',`<p>保存自己的域名后，再把 ${esc(value.domain)} 加入对标站。</p>${addSite()}`);
   return form('manual',value);
@@ -404,22 +499,90 @@ function help(){
  <p class="small">刷新只读本机报表，不会产生费用。付费查询请在设置中填写 DataForSEO 账号，勾选「竞对在线发现」即可。Trends 自动查 KD 可独立关闭。</p>`);
 }
 
+async function repairReports(){
+ const project=site?.d,marketCode=site?.country;
+ const checkMarket=()=>{
+  if(project!==site?.d||marketCode!==site?.country)throw Error('当前站点或市场已变化，请确认后重试。');
+ };
+ const requested=pendingRepairs().sort((a,b)=>Number(!a.country)-Number(!b.country));
+ if(!requested.length)return;
+ busy=true;
+ repairError='';
+ repairProgress='正在核对本机报表…';
+ render();
+ try{
+  await navigator.locks.request('competitor-repair',{ifAvailable:true},async lock=>{
+   if(!lock)throw Error('另一窗口正在修复，请稍后刷新。');
+   await load(true);
+   checkMarket();
+   const failed=[];
+   let tooLarge=false;
+   for(const task of requested){
+    const {domain,country,date}=task;
+    const current=pendingRepairs().find(r=>r.domain===domain&&r.country===country&&r.date===date);
+    if(!current){
+     if(!repairTasks.some(r=>r.domain===domain&&r.date===date&&knownReports.includes(r.matches[country])))
+       failed.push(domain+' 的报表已变化，请刷新后核对。');
+     continue;
+    }
+    if(!country)throw Error(site?'请在「编辑站点」选择单个国家或地区。':'请先添加自己的站点，确定补采市场。');
+    if(current.id){failed.push(domain+' 的本机报表尚未导入。');continue}
+    const update=(n,total)=>{
+     repairProgress=domain+' · '+(n?'已采集 '+n+' / '+total:'正在读取 Ahrefs…');
+     render();
+    };
+    update();
+    let id;
+    try{id=await repairAhrefsReport(current,update)}
+    catch(e){
+     if(e instanceof OversizedAhrefsReport){
+      localStorage.setItem(sizeKey(current),e.message);
+      tooLarge=true;
+      continue;
+     }
+     if(!/没有关键词|显示当前排名/.test(e.message))throw e;
+     failed.push(domain+' · '+e.message);continue;
+    }
+    repairProgress=domain+' · 正在匹配竞对…';
+    render();
+    await load(true);
+    checkMarket();
+    if(!knownReports.includes(id))failed.push(domain+' 已补采，本机尚未确认导入。');
+   }
+   if(failed.length)throw Error((failed.length>1?failed.length+' 份待处理。':'')+failed[0]);
+   if(!tooLarge)toast('报表已修复，竞对已更新');
+  });
+ }catch(e){
+  repairError=/登录/.test(e.message)?'请登录 Ahrefs 后重试。':
+   /No tab with id|Frame with ID|Cannot access/.test(e.message)?'无法读取 Ahrefs，请检查登录和网站权限。':e.message;
+  if(!pendingRepairs().length)warnings.push(repairError);
+ }finally{
+  busy=false;repairProgress='';render();
+  if(deferred){const value=deferred;deferred=null;receiveCompetitor(value)}
+  if(pendingChange){pendingChange=false;refreshNow()}
+ }
+}
+
 async function click(el){
  const cmd=el.dataset.cmd,v=el.dataset.value;
  if(busy)return;
  if(cmd==='close')return $('modal').close();
  if(cmd==='window')return chrome.tabs.create({url:chrome.runtime.getURL('competitors.html')});
+ if(cmd==='backlinks')return window.parent.openBacklinks(v);
  if(cmd==='refresh'){await load(true);return toast('本机数据已刷新')}
+ if(cmd==='repair-ahrefs')return repairReports();
  if(cmd==='import')return importData();
  if(cmd==='help')return help();
  if(cmd==='discover')return discoveryForm({},true);
  if(cmd==='clue'){
   const clue=site.clues.find(x=>x.d===v);
-  if(clue)showDialog('待核实的站点',`<p class="long">${esc(v)}</p><p>线索来自${esc(clue.source)}，相关词为「${esc(clue.term)}」。请先确认域名和网站功能，暂未核实流量。</p>
-   <div class="actions row">${pageLink('https://'+v+'/','访问网站')}${btn('manualClue','加对标站','btn',v)}</div>`);
+  if(clue)showDialog('待核实的站点',`<p class="long">${keywordReport(v)}</p><p>线索来自${esc(clue.source)}，相关词为「${esc(clue.term)}」。请先确认域名和网站功能，暂未核实流量。</p>
+   <div class="actions row wrap">${pageLink('https://'+v+'/','访问网站')}${btn('manualClue','加对标站','btn',v)}</div>`);
   return;
  }
  if(cmd==='manualClue')return form('manual',{domain:v});
+ if(cmd==='track-clues')return trackMany({domains:site.clues.map(x=>x.d),source:'站点线索'});
+ if(cmd==='track-many'&&status==='pending')return trackMany({domains:filteredRows().list.map(r=>r.d),source:'待确认 · '+groups[group],initialGroup:group});
  if(cmd==='live')return paid();
  if(cmd==='choose')return showDialog('我的站点',`<div class="side" style="display:flex;background:white;padding:10px 0;border:none">${btn('all',icon('grid')+'全部站点','site')}${siteList()}${addSite()}</div>`);
  if(cmd==='scan'){
@@ -432,6 +595,7 @@ async function click(el){
  if(['manual','edit','new'].includes(cmd))return form(cmd);
  if($('modal').open)$('modal').close();
  if(cmd==='all'){overview=true;focus=false}
+ if(['site','cross'].includes(cmd))repairError='';
  if(cmd==='site'||cmd==='cross'){
   const s=sites.find(s=>s.d===v);
   openSite(s,cmd==='cross'?rows(s).find(r=>r.d===chosen):null);

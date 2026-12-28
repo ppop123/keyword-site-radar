@@ -138,6 +138,29 @@ class ProfileTests(unittest.TestCase):
         self.assertEqual([c.args[0] for c in self.request.call_args_list],
                          ["https://www.paperbox.com/", "https://paperbox.com/"])
 
+    def test_independent_www_redirects_and_links_never_cross_the_site_boundary(self):
+        for host, target in (("www.pages.dev", "pages.dev"), ("pages.dev", "www.pages.dev"),
+                             ("www.co.uk", "co.uk"), ("www.com", "com")):
+            with self.subTest(host=host):
+                self.request.reset_mock()
+                self.request.side_effect = [HTTPError("", 302, "", {"Location":f"https://{target}/"}, None),
+                                            page("<h1>Generate videos</h1>")]
+                with self.assertRaises(ValueError):
+                    profile.discover(host)
+                self.assertEqual([c.args[0] for c in self.request.call_args_list], [f"https://{host}/"])
+        self.request.side_effect = [page('<h1>Convert PDF pages</h1>'
+                                         '<a href="https://pages.dev/create-video">Create video</a>')]
+        self.assertEqual(profile.discover("www.pages.dev")["terms"], ["convert pdf pages"])
+
+    def test_model_clues_keep_independent_www_and_deduplicate_aliases(self):
+        self.request.return_value = page("<h1>Generate videos</h1>")
+        clues = [{"domain":d,"term":"generate videos"} for d in
+                 ("www.pages.dev","www.co.uk","www.rival.org","rival.org","www.com","pages.dev")]
+        self.send.return_value = reply({"terms":["generate videos"],"suggestions":clues})
+        suggestions = profile.discover("pages.dev",use_ai=True)["suggestions"]
+        self.assertEqual([r["domain"] for r in suggestions],
+                         ["www.pages.dev","www.co.uk","rival.org","www.com"])
+
     def test_private_redirect_never_followed(self):
         for redirect in ("/auth/callback", "/account", "/en/login.php", "/%61ccounts/edit", "/#/login",
                          "/#sign-in", "/%252Fprivate%252Ffiles", "/?page=login", "/users/me", "/en/oauth2/start"):

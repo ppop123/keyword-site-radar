@@ -15,7 +15,7 @@ function setup(reports, failure='') {
     navigator:{locks:{request:(name,run)=>{assert.equal(name,'competitor-sync');return run()}}},
     CompetitorAhrefs:{collect:async ids=>{
       if (failure==='collect') throw Error('本机采集记录读取失败');
-      return {reports:reports.filter(r=>!ids.includes(r.id)),warnings:['原始提醒']};
+      return {reports:reports.filter(r=>!ids.includes(r.id)),warnings:['原始提醒'],repairs:[{domain:'retry.com'}]};
     }},
     RadarLocal:{request:async(url,opt)=>{
       assert.equal(opt.method,'POST');
@@ -40,9 +40,13 @@ function setup(reports, failure='') {
   const wide='词'.repeat(2_700_000), huge=report('huge',wide+wide);
   const batched=setup([report('a',wide),huge,report('b',wide),report('c')]);
   const result=await batched.api.sync();
+  assert.equal(result.repairs[0].domain,'retry.com');
   assert.deepEqual(batched.sent.map(x=>x.ids),[['a'],['b','c']]);
   assert.ok(batched.sent.every(x=>x.size<16_000_000));
   assert.deepEqual(result.data.known,['existing','a','b','c']);
+  assert.equal(batched.api.fits(huge),false);
+  assert.equal(batched.api.fits(report('fit',wide)),true);
+  assert.deepEqual([...result.oversized],['huge']);
   assert.match(result.warnings.join(' '),/原始提醒.*huge\.example.*16 MB/);
   assert.deepEqual(batched.signals,['update']);
   await batched.api.sync();
@@ -64,7 +68,8 @@ function setup(reports, failure='') {
   assert.match(saved.warnings.join(' '),/服务离线/);
   for (const [failure,message] of [['collect','本机采集记录读取失败'],['offline','服务离线'],['refresh','状态读取失败'],['413','16 MB']]){
     const {api,signals,sent}=setup([report('ok')],failure);
-    const {data,warnings}=await api.sync();
+    const {data,warnings,repairs}=await api.sync();
+    assert.equal(repairs===null,failure==='collect');
     assert.deepEqual(data.known,['existing']);
     assert.deepEqual(data.sites,['saved']);
     assert.ok(warnings.join(' ').includes(message),failure);

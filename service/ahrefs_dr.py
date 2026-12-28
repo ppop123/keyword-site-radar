@@ -12,6 +12,8 @@ from urllib.request import Request, build_opener
 
 import apiconfig
 import sem_backlinks
+import backlink_analysis
+from site_domains import without_www
 
 ENDPOINT = 'https://api.ahrefs.com/v3/public/domain-rating-free'
 BATCH = 1000
@@ -48,9 +50,14 @@ def fetch(domains, key):
         except ValueError:
             continue
         score = row.get('domain_rating')
-        if (domain in requested and
-                type(score) in (int, float) and 0 <= score <= 100):
+        if type(score) not in (int, float) or not 0 <= score <= 100:
+            continue
+        if domain in requested:
             scores[domain] = score
+        else:
+            alias = without_www(domain)
+            if alias in requested:
+                scores.setdefault(alias, score)  # 精确返回优先，包括 0 分
     return scores
 
 
@@ -81,7 +88,7 @@ def _eligible(site):
 
 
 def fill(store, req):
-    if req.keys() - {'domain','sourceSite','sourceUrl','runId','through','onlyReusable','reusableRevision','after'}:
+    if req.keys() - {'domain','sourceSite','sourceUrl','runId','through','onlyReusable','reusableRevision','after'} - backlink_analysis.FILTER_KEYS:
         raise ValueError('外链查询范围无效')
     reusable = req.get('onlyReusable', False)
     if type(reusable) is not bool:
@@ -95,20 +102,27 @@ def fill(store, req):
         path = store.path.with_name(sem_backlinks.DR_CACHE_NAME)
         cte, args, _ = store._unique(req, reusable)
         with store.db(read_only=True) as db:
-            sql = 'SELECT DISTINCT sourceSite FROM unique_rows'
+            sql = 'SELECT DISTINCT sourceSite FROM '
+            cache_clause = ''
+            cache_args = []
             if path.is_file():
                 db.execute('ATTACH DATABASE ? AS cache', (path.resolve().as_uri() + '?mode=ro',))
                 # 历史导入记录没有查询时间，只对有时间戳的记录判断过期。
                 recent = ''
                 if 'fetchedAt' in {r[1] for r in db.execute('PRAGMA cache.table_info(ratings)')}:
                     recent = 'AND (r.fetchedAt IS NULL OR r.fetchedAt>=?)'
-                    args.append(time.time_ns() - 7 * 86400 * 10**9)
-                sql += f""" WHERE NOT EXISTS (SELECT 1 FROM cache.ratings r WHERE r.domain=sourceSite
+                    cache_args.append(time.time_ns() - 7 * 86400 * 10**9)
+                cache_clause = f""" WHERE NOT EXISTS (SELECT 1 FROM cache.ratings r WHERE r.domain=sourceSite
                           AND typeof(r.score) IN ('integer','real') AND r.score BETWEEN 0 AND 100 {recent})"""
             db.execute('BEGIN')
             if reusable and req.get('reusableRevision') != store.marker_revision(db):
                 raise ValueError('可复用标记已更新，请刷新后重试')
-            missing = [r[0] for r in db.execute(cte+sql+' ORDER BY sourceSite',args) if _eligible(r[0])]
+            if req.keys() & backlink_analysis.FILTER_KEYS:
+                cte, _, _ = backlink_analysis.analyze(db,store.channels,req,cte,args)
+                sql += 'channel_rows'
+            else:
+                sql += 'unique_rows'
+            missing = [r[0] for r in db.execute(cte+sql+cache_clause+' ORDER BY sourceSite',args+cache_args) if _eligible(r[0])]
         # 未返回评分的域名仍是未知值，下一批从上次尝试的位置继续。
         remaining = [site for site in missing if site > after]
         batch = remaining[:BATCH]

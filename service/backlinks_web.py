@@ -10,6 +10,7 @@ from urllib.parse import unquote, urlsplit
 
 import sem_backlinks
 import words
+import word_volumes
 
 WORD_API = ('/app/api/words/list', '/app/api/words/mark')
 STATIC = {
@@ -313,7 +314,10 @@ def dispatch(handler, path, site_key):
         if handler.path in WORD_API:
             if not isinstance(req, dict) or 'changes' in req:
                 raise ValueError('网页仅支持单词标记')
-            return send(handler, 200, words.action(path.parent, handler.path.rsplit('/', 1)[1], req))
+            result = words.action(path.parent, handler.path.rsplit('/', 1)[1], req)
+            if handler.path.endswith('/list'):
+                result.update(word_volumes.cached(path.parent, req))
+            return send(handler, 200, result)
         result = api(path, site_key, handler.path[len(PREFIX):], req)
     except Stale as exc:
         return error(409, str(exc))

@@ -10,6 +10,7 @@ from http.client import HTTPException
 from urllib.parse import urlsplit
 
 import apiconfig
+from site_domains import without_www
 
 _busy = threading.Lock()
 EXCLUDE = {'youtube.com','facebook.com','reddit.com','linkedin.com','wikipedia.org','tiktok.com',
@@ -51,7 +52,7 @@ def public_query(text, domain):
         return ''
     if _PRIVATE_QUERY.search(text) or re.search(r'\b(log ?in|sign in|customer service)\b', text):
         return ''
-    domain = domain.lower().removeprefix('www.')
+    domain = without_www(domain)
     label = domain.split('.')[0]
     if domain in text or (label not in GENERIC_LABELS and label.replace('-', '') in re.sub(r'[ -]', '', text)):
         return ''
@@ -67,7 +68,7 @@ def discover(domain, seeds, confirmed=False, *, day=None, credentials=None, site
     if not _busy.acquire(blocking=False):
         raise ValueError('已有发现任务在运行，请勿重复提交')
     try:
-        return _run(domain, seeds, day or dt.date.today(), credentials, site_key or (lambda h: h.removeprefix('www.')))
+        return _run(without_www(domain), seeds, day or dt.date.today(), credentials, site_key or without_www)
     finally:
         _busy.release()
 
@@ -120,7 +121,7 @@ def _run(domain, seeds, day, credentials, site_key):
         for item in positions:
             host = item.get('domain') or ''
             d = site_key(host)
-            if not d or d in EXCLUDE or host.startswith(('stock.','apps.','support.','community.')):
+            if not d or d in EXCLUDE or without_www(host).startswith(('stock.','apps.','support.','community.')):
                 continue
             for kw, ranks in (item.get('keywords_positions') or {}).items():
                 if kw not in requested or not isinstance(ranks, list):
@@ -157,7 +158,11 @@ def _run(domain, seeds, day, credentials, site_key):
             # 按完整月比较，不使用当月预估。
             items = fetch(BULK, {'targets':targets,'item_types':['organic']}, .21)
             for item in items:
-                d = item.get('target')
+                # 只对齐 www 别名，不能把子域流量当作整站流量。
+                target = item.get('target')
+                if not isinstance(target, str):
+                    continue
+                d = without_www(target)
                 if d not in targets:
                     continue
                 for point in (item.get('metrics') or {}).get('organic') or []:

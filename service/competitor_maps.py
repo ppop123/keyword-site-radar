@@ -7,7 +7,6 @@ import re
 import sqlite3
 import threading
 import time
-from urllib.parse import urlsplit
 import zlib
 
 import runtime
@@ -30,18 +29,8 @@ def _empty(day=None, error=""):
                 relastmod=None, error=error)
 
 
-def _site_url(url, domain):
-    try:
-        parts = urlsplit(url)
-        return (parts.scheme in ("http", "https") and parts.username is None and not parts.port
-                and "\\" not in url and not any(c.isspace() for c in url)
-                and (parts.hostname == domain or (parts.hostname or "").endswith("." + domain)))
-    except ValueError:
-        return False
-
-
 def _record(db, domain, day, result):
-    urls = {u:m for u,m in result["urls"].items() if _site_url(u, domain)}
+    urls = sitemap.site_pages(result["urls"], domain)
     if not urls:
         return _empty(day, "最近一次未读到有效网址。")
     probes = tuple("https://" + domain + "/" + name + ":" for name in ("robots.txt", "sitemap.xml", "sitemap_index.xml"))
@@ -59,9 +48,11 @@ def _record(db, domain, day, result):
     if previous and previous[1] is None:
         item["error"] = "上次基线不完整，本次仅记录基线。"
     elif previous:
-        diff = sitemap.diff(json.loads(zlib.decompress(previous[1])), urls)
-        item.update(base=previous[0], added=len(diff["added"]), removed=len(diff["removed"]),
-                    relastmod=len(diff["relastmod"]), urls=diff["added"][:30], removedUrls=diff["removed"][:30])
+        prior = sitemap.site_pages(json.loads(zlib.decompress(previous[1])), domain)
+        if prior:
+            diff = sitemap.diff(prior, urls)
+            item.update(base=previous[0], added=len(diff["added"]), removed=len(diff["removed"]),
+                        relastmod=len(diff["relastmod"]), urls=diff["added"][:30], removedUrls=diff["removed"][:30])
     packed = zlib.compress(json.dumps(urls, separators=(",", ":")).encode())
     db.execute("INSERT OR REPLACE INTO snapshots VALUES (?,?,?)", (domain, day, packed))
     return item

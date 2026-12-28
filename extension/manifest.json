@@ -6,7 +6,7 @@
       "32": "icons/icon32.png",
       "48": "icons/icon48.png"
     },
-    "default_title": "新词新站点点通 · 源码版"
+    "default_title": "新词新站点点通"
   },
   "background": {
     "service_worker": "sw.js"
@@ -27,7 +27,7 @@
     "48": "icons/icon48.png"
   },
   "manifest_version": 3,
-  "name": "新词新站点点通 · 源码版",
+  "name": "新词新站点点通",
   "permissions": [
     "sidePanel",
     "scripting",
@@ -37,6 +37,5 @@
   "side_panel": {
     "default_path": "panel.html"
   },
-  "version": "0.3.0",
-  "version_name": "0.3.0 本机源码版"
+  "version": "0.4.0"
 }

@@ -1,4 +1,5 @@
 """找词的本机镜像。采集快照与手动标记独立，刷新词表不覆盖用户操作。"""
+import datetime
 import json
 import math
 import os
@@ -35,6 +36,47 @@ def _keyword(value):
     return isinstance(value, str) and 0 < len(value.strip()) <= 1024
 
 
+def _validate_signal(signal):
+    if (not isinstance(signal, dict) or not _stamp(signal.get('at')) or
+            set(signal) - {'at', 'appearDate', 'burstDate', 'week', 'spark', 'fieldAt'}):
+        raise ValueError('趋势字段无效')
+    field_at = signal.get('fieldAt', {})
+    if not isinstance(field_at, dict) or not all(
+            k in ('appearDate','burstDate','week','spark') and k in signal and _stamp(v) and v<=signal['at']
+            for k,v in field_at.items()):
+        raise ValueError('趋势字段采样时间无效')
+    for name in ('appearDate', 'burstDate'):
+        if name in signal:
+            value = signal[name]
+            if not isinstance(value, str) or datetime.date.fromisoformat(value).isoformat() != value:
+                raise ValueError('趋势日期无效')
+    week = signal.get('week', 'zero')
+    if week != 'zero' and (type(week) not in (float,int) or not -100 <= week < 1e20):
+        raise ValueError('周变化无效')
+    spark = signal.get('spark', [])
+    if not isinstance(spark,list) or len(spark)>30 or any(type(v) not in (float,int) or not 0<=v<=100 for v in spark):
+        raise ValueError('趋势曲线无效')
+
+
+def _merge_signal(old, new):
+    # 重查可能只返回日期。每项保留自己的观测时间，整条曲线不跨次拼接。
+    if not old or not new:
+        return new or old
+    result = {'at': max(old['at'], new['at'])}
+    times = {}
+    for key in ('appearDate', 'burstDate', 'week', 'spark'):
+        def timestamp(s):
+            return s.get('fieldAt', {}).get(key, s['at']) if key in s else 0
+        source = max((new, old), key=timestamp)
+        if key in source:
+            result[key] = source[key]
+            if timestamp(source)<result['at']:
+                times[key] = timestamp(source)
+    if times:
+        result['fieldAt'] = times
+    return result
+
+
 def _validate(req):
     if not _stamp(req.get('at')) or not isinstance(req.get('items'), list) or not req['items']:
         raise ValueError('词表为空或时间无效')
@@ -50,6 +92,8 @@ def _validate(req):
                 not all(isinstance(row.get(k), list) and all(isinstance(t, str) for t in row[k])
                         for k in ('groups','tags'))):
             raise ValueError('词条字段无效')
+        if 'signal' in row:
+            _validate_signal(row['signal'])
         field_at = row.get('fieldAt', {})
         if (not isinstance(field_at, dict) or not all(
                 k in ('dir', 'tags', 'verdict', 'gpts', 'desc', 'slug') and _stamp(v)
@@ -70,6 +114,7 @@ def _merge(old, new):
         prior = by_kw.pop(row['kw'], None)
         if not prior:
             continue
+        signal = _merge_signal(prior.get('signal'), row.get('signal'))
         unknown = 'gpts' in row and row['gpts'] is None
         current_heat = row.get('gpts')
         points = {t: v for t, v in prior.get('points', [[old['at'], prior['gpts']]] if prior.get('gpts') is not None else []) if v is not None}
@@ -107,6 +152,8 @@ def _merge(old, new):
             if unknown:
                 row['gpts'] = None
         points.update(incoming)
+        if signal:
+            row['signal'] = signal
         # 新客户端带逐词观测时间；快照时间不是每个词的采集时间。
         if not row.get('archived') and 'points' not in row and row.get('gpts') is not None:
             points[new['at']] = row.get('gpts')
@@ -124,6 +171,15 @@ def _merge(old, new):
 
 # 只保留一份词名索引。同一批次纠正方向后，网页也能识别原子替换的新文件。
 _index = None
+_volume_batch = None
+
+
+def volume_terms(root, at, epoch):
+    # 仅本次成功同步发现的原词有资格提交，不接收前端指定的任意存量词。
+    with _lock:
+        if not _volume_batch or _volume_batch[:3] != (root/'words.json',at,epoch):
+            return None
+        return _volume_batch[3]
 
 
 def _revision(path):
@@ -134,8 +190,8 @@ def _revision(path):
     return f'{st.st_ino}-{st.st_mtime_ns}-{st.st_size}'
 
 
-def action(root, name, req):
-    global _index
+def action(root, name, req, *, volume_epoch=None):
+    global _index, _volume_batch
     if not isinstance(req, dict):
         raise ValueError('请求格式错误')
     path, flags = root / 'words.json', root / 'word-marks.json'
@@ -151,6 +207,13 @@ def action(root, name, req):
                 merged = _merge(snap, {k: req[k] for k in ('items', 'at', 'coverage') if k in req})
                 if merged != snap:
                     _write(path, merged)
+                    if merged['at'] > snap['at']:
+                        _volume_batch = None
+                        if volume_epoch:
+                            old = {w['kw'].strip().lower() for w in snap['items']}
+                            fresh = frozenset(w['kw'] for w in merged['items']
+                                              if not w.get('archived') and w['kw'].strip().lower() not in old)
+                            _volume_batch = (path,merged['at'],volume_epoch,fresh)
                     revision = _revision(path)
                     snap = merged
             _index = (path, revision, snap['at'], {row['kw'] for row in snap['items']})

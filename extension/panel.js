@@ -15,14 +15,9 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g,
 
 // ---------- 链接 ----------
 
-const SIM = 'https://sim.3ue.co/#';
 // 关键词分析页（SERP 市场参与者），999 = 全球
 const kwUrl = (kw, trafficType) => `${SIM}/digitalsuite/acquisition/keyword/organic/search/999/28d/keywordAnalysis_2` +
   `?keyword=${encodeURIComponent(kw)}&mtd=false&webSource=Total&selectedPageTab=${trafficType === 'paid' ? 'Paid' : 'Organic'}`;
-// 域名的新进非品牌关键词页
-const domainUrl = (d) => `${SIM}/organicsearch/pageAnalysis/website-keyword-v2/*/999/28d?key=${encodeURIComponent(d)}` +
-  `&pageFilter=${encodeURIComponent(JSON.stringify([{ url: d, searchType: 'domain' }]))}` +
-  '&webSource=Total&IncludeBranded=false&IncludeNoneBranded=true&Change=New&selectedPageTab=Organic&comparedDuration=';
 // Google Trends 近 1 个月全球，和基准词 gpts 对比（基准不能动）。
 // 格式照 Trends 自己的地址：词先编码一次，整个 q 再编码一次（空格 → %2520）
 const TRENDS_BASE = 'gpts';
@@ -51,6 +46,13 @@ async function activeTab() {
 // sim 各视图的采集边界；官方 Ahrefs 使用独立入口和 reader。
 const isSim = (t) => !!t && /^https:\/\/sim\.3ue\.co\//.test(t.url || '');
 const isKeywordPage = (url) => /sim\.3ue\.co\/#\/organicsearch\/pageAnalysis\/website-keyword/.test(url || '');
+// 只替换路径中的周期，保留重复参数、空值和网址筛选的原始编码。
+function hotReport28(url) {
+  const route = /^(https:\/\/sim\.3ue\.co\/#\/organicsearch\/pageAnalysis\/website-keyword(?:-v2)?\/[^/?#]+\/[^/?#]+\/)(\d+[dwm])(?=\?)/;
+  const match = route.exec(url || '');
+  if (!match || match[2] === '28d' || !simKey(url)) return '';
+  return url.replace(route, (_, prefix) => prefix + '28d');
+}
 const hostOf = (url) => { try { return new URL(url).hostname; } catch { return ''; } };
 // sim 关键词页上显示的是在看哪个域名
 function simKey(url) {
@@ -500,10 +502,13 @@ async function runDomains() {
     // 忽略本站：sim.3ue.co 自己的 3ue.co，以及它镜像的 similarweb.com（用户 10-12 定）
     const items = all.filter((x) => !x.self && !IGNORE_DOMAINS.has(x.domain));
     // 在当前页表格里的名次：页面上每个主机名的名次归到它的可注册域名（app.foo.com → foo.com），取最靠前的
-    const ranks = Object.entries(page.ranks || {});
+    const ranks = new Map();
+    for (const [host, rank] of Object.entries(page.ranks || {})) {
+      const key = ReportHost.siteKey(normHost(host));
+      if (key) ranks.set(key, Math.min(ranks.get(key) ?? Infinity, rank));
+    }
     for (const x of items) {
-      const r = ranks.filter(([h]) => h === x.domain || h.endsWith('.' + x.domain)).map(([, n]) => n);
-      x.pos = r.length ? Math.min(...r) : null;
+      x.pos = ranks.get(x.domain) ?? null;
     }
     D.items = items;
     const [snaps, seen] = await Promise.all([
@@ -659,8 +664,8 @@ function renderDomains() {
     else if (!r.reg) html += `<div class="drow">${name(x)}${pos(x)}<span class="c-miss" title="${esc(r.source)}">${r.free ? '未注册' : r.error ? '出错' : '查不到 · 注册局不公开'}</span></div>`;
     else html += `<div class="drow">${name(x)}${pos(x)}<span class="c-reg" title="来源：${esc(r.source)}">${esc(r.reg)}</span><span class="c-age">${ageText(r.reg)}</span></div>`;
   }
-  if (!shown.length) html += '<div class="empty">没有符合筛选的域名。</div>';
   const hostedShown = hosted.filter(show);
+  if (!shown.length && !hostedShown.length) html += '<div class="empty">没有符合筛选的域名。</div>';
   if (hostedShown.length) {
     html += `<div class="group">托管子域 ${hostedShown.length} 个（不查注册日）</div>`;
     for (const x of hostedShown) html += `<div class="drow">${name(x)}${pos(x)}<span class="c-miss">${esc(x.hosted)}</span></div>`;
@@ -671,6 +676,7 @@ function renderDomains() {
   }
   html += '</div>';
   view.innerHTML = html;
+  CompetitorPanel.bindBatch(view.querySelector('.colhead .c-kw'), '本页域名', [...shown, ...hostedShown].map(x => x.domain));
 }
 
 async function copyDomains(btn) {
@@ -845,7 +851,8 @@ async function probeHot(M = HOT, { explicit = false } = {}) {
     if (!isSim(tab)) return unavailable('notsim', '当前标签页不是 sim 关键词表。');
     const scan = await readHotSource(M, tab, fresh);
     if (!fresh()) return;
-    if (!recognizedHotSource(scan, tab)) return unavailable('notable', '当前页面没有可读取的关键词表。');
+    if (!recognizedHotSource(scan, tab)) return unavailable('notable', hotReport28(tab.url)
+      ? '当前周期没有可用的 28 天流量列。' : '当前页面没有可读取的关键词表。');
     const saved = await CollectionStore.latest(M.kind, scan.ctx, null, scan.url);
     if (!fresh()) return;
     const job = saved ? restoreCollection(saved, tab.id) : { status: 'idle', loop: 0, tabId: tab.id, ctx: scan.ctx,
@@ -1253,9 +1260,9 @@ function hotDiff(job) {
 const fmtRatio = (x) => x.ratio == null ? '-' : `${x.ge ? '≥' : ''}${x.ratio >= 100 ? Math.round(x.ratio) : x.ratio.toFixed(1)}×`;  // ≥100 显示整数，倍数列才放得下
 const fmtKeywordClicks = (value) => /^\s*<\s*50\s*$/.test(value) ? '50' : value;
 
-// 热门网址只显示站名（去掉 www.）：这个词的流量是大站在吃还是新站在吃，一眼看得出（用户 10-12 同意资深用户的建议）
+// 热门网址省略普通 www 别名，独立租户仍保留完整站名。
 function topHost(url) {
-  try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; }
+  return ReportHost.withoutWww(hostOf(url));
 }
 // 太长就省中间、留后缀：「my-very-long….vercel.app」——靠 .vercel.app 这种后缀一眼认出托管小站（资深用户 10-12）
 // 18 个字：第二行跟着 Trends 和图标，再挂一个「首次出现」也放得下（B 稿，10-16）
@@ -1270,8 +1277,8 @@ function shortHost(host) {
 // 第二行从关键词那列开始：Trends、打开热门网址、查域名、竞对、热门网址的站、点击量与变动、首次出现 / 品牌
 function hotRow(x, order, chg, filter, M) {
   const badge = chg.get(x.kw) && filter !== 'first' ? '<span class="badge new" title="上次查询的名单里没有">首次出现</span>' : '';
-  const fullHost = hostOf(x.url);
-  const host = fullHost.replace(/^www\./, '');
+  const fullHost = hostOf(x.url).replace(/\.$/, '');
+  const host = ReportHost.withoutWww(fullHost);
   const paid = M.job.trafficType === 'paid';
   const full = !paid && M.job.scope === 'all';
   const clicks = !paid && x.clicks != null && x.clicks !== '' ? `<span class="click-change" title="源表的点击量">点击量 ${esc(fmtKeywordClicks(x.clicks))}</span>` : '';
@@ -1322,6 +1329,9 @@ function hotContextNote(job) {
 
 function renderHot(M, scheduleJudge) {
   const job = M.job;
+  const report28 = hotReport28(S.tab?.url);
+  const switchPeriod = report28 && job.status !== 'running'
+    ? '<a class="btn primary ext" data-hot-period="28d" href="' + esc(report28) + '">打开同条件的 28 天报表</a>' : '';
   const paid = job.trafficType === 'paid', modeUnit = paid ? '条付费关键词' : M.unit;
   const target = job.target ?? 100;
   const selectedTarget = job.status === 'running' ? target : M.target;
@@ -1335,13 +1345,22 @@ function renderHot(M, scheduleJudge) {
     return `<button class="btn${primary}${armed ? ' armed' : ''}" type="button" data-act="${action}"${sourceDisabled(action)}>${armed ? '再点一次：替换本表断点' : label}</button>`;
   };
   const reading = M.pending ? `<div class="meta" role="status">${M.pending.type === 'refresh' ? '正在读取当前表…' : '正在核对采集来源与断点…'}</div>` : '';
-  const sourceErr = job.sourceErr ? `<div class="meta hot-error" role="status">${esc(job.sourceErr)}</div>` : '';
+  const sourceErr = (job.sourceErr ? `<div class="meta hot-error" role="status">${esc(job.sourceErr)}</div>` : '') +
+    (switchPeriod && selectedHotJob(job) ? '<div class="acts">' + switchPeriod + '</div>' : '');
   const compareErr = job.compareErr ? `<div class="meta hot-error">历史对比暂不可用：${esc(humanError(job.compareErr))}${job.compareErr.down
     ? '，已采数据保存在本地。请在源码目录运行启动命令。 <button class="btn" type="button" data-act="copy-cmd">复制启动命令</button>' : ''}</div>` : '';
   if (job.status === 'probing') { view.innerHTML = '<div class="list"><div class="empty">正在看这个页面…</div></div>'; return; }
   if (job.status === 'notsim') { view.innerHTML = NOT_SIM_CARD; return; }
   if (job.status === 'error' && job.err?.down) { view.innerHTML = `<div class="list">${serviceDownCard('和上次比')}</div>`; return; }
   if (job.status === 'notable' || job.status === 'error') {
+    if (switchPeriod) {
+      view.innerHTML = '<div class="list"><section class="card"><h2>' + ICON_TABLE + '新进热词需要 28 天报表</h2>' +
+        '<p>当前报表的「规模」不能代替「28 天流量」计算热词倍数。</p>' +
+        '<p>新标签页保留 ' + esc(simKey(S.tab.url)) + ' 和当前筛选。原报表保持打开。</p>' +
+        '<div class="acts">' + switchPeriod + refresh + '</div>' + reading +
+        (job.err ? '<div class="meta hot-error">' + esc(humanError(job.err)) + '</div>' : '') + '</section></div>';
+      return;
+    }
     view.innerHTML = `<div class="list"><section class="card"><h2>${ICON_TABLE}这个页面没有关键词表</h2>
       <p>支持 sim 的自然、付费关键词表。自然热词需要关键词、KD、28 天流量、平均体量；付费表按当前排序采集。</p>
       <p>在「本页域名」里点一个域名，就能打开它的新进关键词表。</p>
@@ -1585,16 +1604,93 @@ const WC_DIRS = ['AI', '工具', '游戏', '其它'];
 const WC_FILTERS = {
   dir: ['方向', WC_DIRS],
   type: ['类型', ['新词', '二次爆火', '老词', '未标注']],
-  trend: ['走势', ['上升中', '高位', '回落中', '已明显回落', '未标注']],
+  trend: ['原站走势', ['上升中', '高位', '回落中', '已明显回落', '未标注']],
   verdict: ['判断', ['值得做', '可以试试', '未判断', '不值得做']],
   group: ['来源榜单', Object.values(WC_LABELS)],
 };
 const WC_PAGE_SIZE = 100;
 const wordDefaults = { q: '', dir: 'all', type: 'all', trend: 'all', verdict: 'all', group: 'all',
-  quick: 'all', sort: 'heat', recommended: false, added: false, ascending: false, page: 1 };
+  quick: 'all', sort: 'heat', recommended: false, added: false, ascending: false, page: 1,
+  ...WordSignals.defaults, ...WordFocus.defaults };
+const wordFocus = WordFocusUI();
 const W = { status: 'idle', items: [], previous: null, ...wordDefaults };
 
-function parseWebcafeCards(links, tab) {
+// 仅解析同一份榜单 HTML 中已有的 JSON 数据。按原词与路径配对，不执行页面脚本。
+const cardDateCache = new WeakMap();
+function pageDates(doc) {
+  if (cardDateCache.has(doc)) return cardDateCache.get(doc);
+  const dates = new Map(), chunks = [];
+  cardDateCache.set(doc,dates);
+  for (const script of doc.querySelectorAll('script:not([src])')) {
+    const match = script.textContent.trim().match(/^self\.__next_f\.push\((\[1,[\s\S]+\])\);?$/);
+    if (!match) continue;
+    try {
+      const chunk = JSON.parse(match[1])[1];
+      if (typeof chunk==='string') chunks.push(chunk);
+    } catch { continue; } // 格式不符时仍可读取可见词卡
+  }
+  for (const line of chunks.join('').split('\n')) {
+    if (!/"(?:appear|burst)_date"/.test(line) || !/^[\da-f]+:[\[{]/i.test(line)) continue;
+    let root;
+    try { root=JSON.parse(line.slice(line.indexOf(':')+1)); } catch { continue; }
+    const stack=[root];
+    while (stack.length) {
+      const r=stack.pop();
+      if (!r || typeof r!=='object') continue;
+      if (typeof r.keyword==='string' && typeof r.slug==='string') {
+        const key=JSON.stringify([r.keyword,'/keywords/'+r.slug]);
+        const values=dates.get(key) || {};
+        for (const [name,raw] of [['appearDate',r.appear_date],['burstDate',r.burst_date]]) {
+          if (!WordSignals.validDate(raw)) continue;
+          values[name] = name in values && values[name]!==raw ? null : raw;
+        }
+        dates.set(key,values);
+      }
+      for (const value of Object.values(r)) if (value && typeof value==='object') stack.push(value);
+    }
+  }
+  return dates;
+}
+
+function cardSignal(card, observedAt, at, row) {
+  const text = [...card.querySelectorAll('p.text-meta')].map(p=>p.textContent).join(' ');
+  const signal = {at};
+  const today = WordSignals.day(observedAt);
+  const dates=pageDates(card.ownerDocument).get(JSON.stringify([row.kw,row.slug]));
+  const stamp = (year,month,day) => [year,month.padStart(2,'0'),day.padStart(2,'0')].join('-');
+  const appear = text.match(/(?:(\d{4})[-/])?(\d{1,2})[-/](\d{1,2})\s*出现(?:\s*[（(](\d+)\s*天[）)])?/);
+  if (dates?.appearDate && dates.appearDate<=today) signal.appearDate=dates.appearDate;
+  else if (appear) {
+    // 月日没有年份时，只用卡片上的年龄交叉核对，避免跨年误配。
+    const anchor = appear[4] ? WordSignals.day(observedAt-Number(appear[4])*86400000) : '';
+    const d = stamp(appear[1] || anchor.slice(0,4),appear[2],appear[3]);
+    if (WordSignals.validDate(d) && d<=today && (appear[1] || d===anchor)) signal.appearDate=d;
+  }
+  // 老词复热时爆发日可能早于本次出现日。单独的月/日不能据此推年份。
+  const burst = text.match(/(\d{4})[-/](\d{1,2})[-/](\d{1,2})\s*爆发/);
+  if (dates?.burstDate && dates.burstDate<=today) signal.burstDate=dates.burstDate;
+  else if (burst) {
+    const d=stamp(burst[1],burst[2],burst[3]);
+    if (WordSignals.validDate(d) && d<=today) signal.burstDate=d;
+  }
+  const change = text.match(/自身近\s*7\s*天\s*(从\s*0\s*起量|[+−-]?(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?%)/);
+  if (change) {
+    const v = Number(change[1].replace(/[,%]/g,'').replace('−','-'));
+    if (change[1].startsWith('从')) signal.week='zero';
+    else if (v>=-100 && v<1e20) signal.week=v;
+  }
+  // 榜单迷你图绘图区 y=2..22。只按图内相对高度识别走势，不还原搜索量。
+  const line = card.querySelector('svg[viewBox="0 0 96 24"] polyline[points]');
+  if (line) {
+    const xy = line.getAttribute('points').trim().split(/\s+/).map(p=>p.split(',').map(Number));
+    if (xy.length>=9 && xy.length<=30 && xy.every(([x,y],i)=>
+      Math.abs(x-96*i/(xy.length-1))<=0.06 && y>=2 && y<=22))
+      signal.spark=xy.map(([,y])=>Math.round((22-y)*50)/10);
+  }
+  if (Object.keys(signal).length>1) return signal;
+}
+
+function parseWebcafeCards(links, tab, observedAt = Date.now(), at = observedAt) {
   const DIRS = WC_DIRS;
   const TAGS = ['老词', '二次爆火', '新词', '推荐过', '上升中', '回落中', '高位', '小游戏', '已明显回落'];
   const VERD = ['值得做', '可以试试', '还没判断', '不值得做'];
@@ -1626,6 +1722,8 @@ function parseWebcafeCards(links, tab) {
     if (pending) Object.assign(row, {pending:true, ...(missingLink ? {linkPending:true} : {}), missing:[...(a.getAttribute('href') ? [] : ['slug']), ...(!direction ? ['dir'] : []),
       ...(!g ? ['gpts'] : []), ...(!row.tags.length ? ['tags'] : []),
       ...(!row.desc ? ['desc'] : []), ...(!row.verdict ? ['verdict'] : [])]});
+    const signal = cardSignal(card,observedAt,at,row);
+    if (signal) row.signal=signal;
     rows.push(row);
   }
   return rows;
@@ -1704,7 +1802,7 @@ async function webcafeFetchAll(tabs, maxPages = 500, progress, category = '', ve
       if (!partitioned && pages > maxPages) throw new Error(`web.cafe 词表有 ${pages} 页，超出 ${maxPages} 页上限`);
       progress?.(partName, page, Math.min(pages, maxPages));
 
-      const rows = parseWebcafeCards(links, tab).map(w=>({...w,observedAt:r.observedAt ?? observedAt}));
+      const rows = parseWebcafeCards(links, tab, r.observedAt ?? observedAt).map(w=>({...w,observedAt:r.observedAt ?? observedAt}));
       for (const row of rows) {
         if (collected.has(row.kw)) {
           if (partitioned) {collected.set(row.kw,mergeWordFields(collected.get(row.kw),row));continue;}
@@ -1816,7 +1914,7 @@ async function webcafeFetchChanges(base, reader, progress) {
       if (!heading) continue;
       const tab = Object.keys(WC_TABS).find(k => WC_TABS[k] === heading.textContent.trim());
       if (!tab) throw new Error('web.cafe 批次分组无法核实');
-      const rows = parseWebcafeCards([...section.querySelectorAll('a[href^="/keywords/"], button[aria-label$="，详情同步中"]')], tab);
+      const rows = parseWebcafeCards([...section.querySelectorAll('a[href^="/keywords/"], button[aria-label$="，详情同步中"]')], tab, Date.now(), batch.at);
       const count = heading.parentElement.textContent.match(/([\d,]+)\s*个/);
       if (!count || rows.length !== Number(count[1].replace(/,/g,'')) || new Set(rows.map(w=>w.kw)).size !== rows.length)
         throw new Error('web.cafe 批次词条不完整，检查点保留');
@@ -1905,11 +2003,31 @@ async function fetchWebcafe(full, base = null) {
 }
 
 const WORD_FIELDS = ['dir','tags','verdict','gpts','desc','slug'];
+const SIGNAL_FIELDS = ['appearDate','burstDate','week','spark'];
+// Chrome 存储会重排对象键。按值与观测时间比较，重放同批次不记作更新。
+function sameSignal(a,b) {
+  return a===b || (a?.at===b?.at && SIGNAL_FIELDS.every(k=>
+    a?.fieldAt?.[k]===b?.fieldAt?.[k] && JSON.stringify(a?.[k])===JSON.stringify(b?.[k])));
+}
+function mergeSignal(old, next) {
+  if (!old || !next) return next || old;
+  const result={at:Math.max(old.at,next.at)}, fieldAt={};
+  for (const key of SIGNAL_FIELDS) {
+    const time = s => s[key]==null ? 0 : s.fieldAt?.[key] ?? s.at;
+    const source = time(next)>=time(old) ? next : old;
+    if (!time(source)) continue;
+    result[key]=source[key];
+    if (time(source)<result.at) fieldAt[key]=time(source);
+  }
+  if (Object.keys(fieldAt).length) result.fieldAt=fieldAt;
+  return result;
+}
 // 同词跨榜、跨批次、写入缓存都用同一规则。空缺不冒充新观测，字段保留各自来源时间。
 function mergeWordFields(old, row, fallback = 0) {
   const valid = (w,key) => w && (key==='gpts' ? typeof w[key]==='number' : key==='tags' ? Array.isArray(w[key]) :
     typeof w[key]==='string' && w[key]!=='' && (key!=='slug' || w[key]!=='/keywords'));
   const w = {...row,groups:[...new Set([...(old?.groups || []),...(row.groups || [])])],fieldAt:{}};
+  if (old?.signal) w.signal=mergeSignal(old.signal,row.signal);
   if (old?.sourceAt!=null || row.sourceAt!=null) w.sourceAt=Math.max(old?.sourceAt || 0,row.sourceAt || 0);
   for (const key of WORD_FIELDS) {
     const incoming = valid(row,key) && (row.fieldAt ? row.fieldAt[key]!=null : !row.missing?.includes(key));
@@ -1956,17 +2074,30 @@ async function seedData(name) {
 }
 
 const isWordSample = c => !!c?.seed && !c?.batch;
+const SIGNAL_REV = '2026-12-27.1';
 // 多个侧栏共用一个缓存。只串行化读写，网页拉取不占锁。
 async function readWords() {
   return navigator.locks.request(WC_CACHE, async () => {
     const cached = (await chrome.storage.local.get(WC_CACHE))[WC_CACHE];
-    if (cached?.items?.length) return cached;
-    const data = await seedData('webcafe.json');
-    if (!data?.items?.length) return null;
-    const history = data.items.map(w => [w.kw, recordWordHeat({day:'',points:[]},w,data.fullAt)]);
-    const seed = { ...data, bundled: true, previous: null, history };
-    await chrome.storage.local.set({ [WC_CACHE]: seed });
-    return seed;
+    let data = cached;
+    if (!data?.items?.length) {
+      data = await seedData('webcafe.json');
+      if (!data?.items?.length) return null;
+      const history = data.items.map(w => [w.kw, recordWordHeat({day:'',points:[]},w,data.fullAt)]);
+      data = { ...data, bundled: true, previous: null, history };
+    } else if (data.signalRev===SIGNAL_REV) return data;
+    // 旧安装也可直接看曲线。不推进增量游标、不制造本机热度点。
+    const signals = await seedData('word-signals.json');
+    if (signals?.length) {
+      const byName = new Map(signals.map(r=>[r[0],r]));
+      for (const w of [...data.items,...(data.archive || [])]) {
+        const r = byName.get(w.kw);
+        if (r && r[1]===w.slug) w.signal=mergeSignal(r[2],w.signal);
+      }
+      data.signalRev=SIGNAL_REV;
+    } else wordNotice('预置趋势未加载，请检查插件文件。');
+    await chrome.storage.local.set({ [WC_CACHE]: data });
+    return data;
   });
 }
 
@@ -2002,7 +2133,11 @@ async function saveWords(items, meta, startedAt) {
     const knownWords=new Map([...(base?.archive || []),...(base?.items || [])].map(w=>[w.kw,cachedWordHeat(w,history.get(w.kw))]));
     items=items.map(row=>{
       const fresh=row.observedAt!=null || row.sourceAt!=null || row.fieldAt ? row : {...row,observedAt:at};
-      return {...mergeWordFields(sample ? null : knownWords.get(row.kw),fresh,base?.fullAt || base?.at || 0),groups:row.groups};
+      const known=knownWords.get(row.kw);
+      const merged=mergeWordFields(sample ? null : known,fresh,base?.fullAt || base?.at || 0);
+      if (sample && known?.signal && known.slug===row.slug)
+        merged.signal=mergeSignal(known.signal,fresh.signal);
+      return {...merged,groups:row.groups};
     });
     for (const w of items) {
       archive.delete(w.kw);
@@ -2012,7 +2147,7 @@ async function saveWords(items, meta, startedAt) {
       history.set(w.kw,recordWordHeat(h,w,at));
     }
     for (const k of Object.keys(meta)) prior.add(WC_LABELS[k]);
-    const next = { items, meta, at, checkedAt: at, fullAt: at, fullStartedAt:startedAt, startedAt, previous, seed: false, comparable, addedKeys, covered: [...prior],
+    const next = { items, meta, at, signalRev:base?.signalRev, checkedAt: at, fullAt: at, fullStartedAt:startedAt, startedAt, previous, seed: false, comparable, addedKeys, covered: [...prior],
       history: [...history], archive: [...archive.values()].map(w=>({...w,archivedAt:startedAt})) };
     await chrome.storage.local.set({ [WC_CACHE]: next });
     return next;
@@ -2044,7 +2179,8 @@ async function saveWordChanges(result, expected, startedAt) {
       const w=mergeWordFields(known,row,base.fullStartedAt || base.fullAt || base.at);
       const heatTime=w.fieldAt?.gpts || w.observedAt || w.sourceAt || base.at;
       const heatChanged=w.gpts!=null && !(history.get(w.kw)?.points || []).some(([time,value])=>time===heatTime && value===w.gpts);
-      if (known && (old || staysArchived) && !heatChanged && [...WORD_FIELDS,'groups'].every(k => JSON.stringify(known[k]) === JSON.stringify(w[k]))) {
+      if (known && (old || staysArchived) && !heatChanged && sameSignal(known.signal,w.signal) &&
+          [...WORD_FIELDS,'groups'].every(k => JSON.stringify(known[k]) === JSON.stringify(w[k]))) {
         if (staysArchived) archive.set(w.kw,{...w,archivedAt}); else items.set(w.kw,w);
         continue;
       }
@@ -2208,6 +2344,14 @@ let wordHistory = new Map(), wordMarks = new Map(), wordArchive = [];
 function useWordCache(c) {
   wordHistory = new Map(c.history);
   wordArchive = c.archive || [];
+  // 原站方向、收藏和界面筛选均不限制新词初筛。无变化时保留旧的「上次变动」筛选。
+  W.screened = wordFocus.screen(c.items.concat(wordArchive), c.addedKeys);
+  W.signalRev=c.signalRev;
+  W.signalCounts = {appearDate:0,burstDate:0,curve:0};
+  for (const w of c.items) {
+    for (const key of ['appearDate','burstDate']) if (w.signal?.[key]) W.signalCounts[key]++;
+    if (w.signal?.spark?.length>=9) W.signalCounts.curve++;
+  }
   Object.assign(W, { status: 'done', items: c.items, meta: c.meta, at: c.at, seed: isWordSample(c), bundled: !!c.bundled,
     previous: c.previous || null, comparable: c.comparable, checkedAt: c.checkedAt || c.at,
     fullAt: c.fullAt || c.at, batch: c.batch, lastDelta: c.lastDelta, addedKeys:c.addedKeys });
@@ -2238,6 +2382,28 @@ function wordNotice(text) {
   const el = view.querySelector('#wnotice');
   if (el) el.textContent = text;
 }
+function volumeNotice(text) {
+  W.volumeNotice = text;
+  const el = view.querySelector('#wvolume');
+  if (el) el.textContent = text;
+}
+function applyWordVolumes(data) {
+  if (data.volumeError) volumeNotice(data.volumeError);
+  if (wordFocus.supplement(data) && view.querySelector('#wlist')) renderWordList();
+}
+// 只由成功的拉取触发，等本机镜像同步完成再提交。付费请求不占用收藏锁。
+async function fillNewVolumes(at, keys) {
+  volumeNotice('正在查询新词月量…');
+  try {
+    const data = await api('/webcafe/new-volumes',{at,keys,volumeRevision:wordFocus.volumeRevision});
+    if (at!==W.at) return;
+    applyWordVolumes(data);
+    volumeNotice(data.error || (data.queried ?
+      `月量补查 ${data.queried} 个，查到 ${data.known} 个 · $${data.cost}` : ''));
+  } catch {
+    if (at===W.at) volumeNotice('月量回执未收到，请核对账单。');
+  }
+}
 // 收藏与忽略单独落盘。断开本机服务时只排队改动过的词，不用整份旧标记覆盖网页操作。
 function syncWordMarks(change, updateDirections = false) {
   return navigator.locks.request(WC_MARKS, async () => {
@@ -2263,11 +2429,13 @@ function syncWordMarks(change, updateDirections = false) {
     if (change || updateDirections) await save();
     apply();
     if (!W.at || W.seed) return;
-    let state;
+    let state, volumeState;
     try {
-      state = await api('/webcafe/state', {});
+      state = await api('/webcafe/state', {volumeRevision:wordFocus.volumeRevision});
       if (!Number.isFinite(state?.at)) throw new Error('服务版本过旧');
-      const revision = W.directionRevision;
+      volumeState = state.volumeState;
+      applyWordVolumes(state);
+      const revision = W.signalRev ? W.signalRev+'|'+(W.directionRevision || '') : W.directionRevision;
       const corrected = revision && revision !== syncedRevision;
       if (state.at < W.at || ((corrected || directionAt === W.at) && state.at === W.at && W.dirs)) {
         const snapshot = wordSnapshot();
@@ -2297,9 +2465,10 @@ function syncWordMarks(change, updateDirections = false) {
     if (state.conflicts?.length) notices.push('其他窗口已更新，保留最新标记，请核对 ' + state.conflicts.slice(0,3).join('、'));
     if (pending.size) notices.push(`有 ${pending.size} 个词尚未入库，标记已保存在插件`);
     wordNotice(notices.join(' · '));
+    return {at:state.at,volumeState};
   }).catch(e => wordNotice('标记读写失败 · ' + e.message));
 }
-async function prepareLibrary(useModel = true) {
+async function prepareLibrary(useModel = true, newKeys = []) {
   W.directionRevision = (await chrome.storage.local.get(WC_DIR_REV).catch(e => {
     console.warn('读取方向版本失败', e.message);
     return {};
@@ -2313,7 +2482,11 @@ async function prepareLibrary(useModel = true) {
     return {};
   }))[WC_MARKS];
   wordMarks = new Map(local?.marks);
-  syncWordMarks();
+  syncWordMarks().then(result=>{
+    if (!newKeys.length || W.at!==at || !result || result.at!==at) return;
+    if (result.volumeState==='ready') void fillNewVolumes(at,newKeys);
+    else if (result.volumeState==='missing') volumeNotice('请在设置中补全 DataForSEO 账号。');
+  });
 }
 
 async function loadWords({ force = false, full = false } = {}) {
@@ -2338,19 +2511,29 @@ async function loadWords({ force = false, full = false } = {}) {
   if (W.items.length) Object.assign(W, { refreshing: true, err: null });
   else Object.assign(W, { status: 'loading', err: null });
   render();
+  let newKeys = [];
   try {
     const collect = async () => {
       const startedAt = performance.timeOrigin + performance.now();
       const base = await readWords();
       const r = await fetchWebcafe(full, base);
-      if (r?.delta) return saveWordChanges(r, base, startedAt);
-      if (!r?.items?.length) throw new Error('web.cafe 没有返回关键词，请打开关键词页确认数据可见后重试');
-      return saveWords(mergeWords(r.items), r.meta, startedAt);
+      if (!r?.delta && !r?.items?.length) throw new Error('web.cafe 没有返回关键词，请打开关键词页确认数据可见后重试');
+      const next = r.delta ? await saveWordChanges(r,base,startedAt) :
+        await saveWords(mergeWords(r.items), r.meta, startedAt);
+      // 与本次实际读取的基线比较。另一个侧栏可能已经入库，不能按当前画面判断。
+      if (next.startedAt===startedAt) {
+        const norm = key=>key.trim().toLowerCase();
+        const known = new Set([...(base?.items||[]),...(base?.archive||[])].map(w=>norm(w.kw)));
+        for (const [key] of base?.history||[]) known.add(norm(key));
+        newKeys = next.items.filter(w=>!known.has(norm(w.kw))).map(w=>w.kw);
+      }
+      return next;
     };
     const next = await navigator.locks.request('wc-audit-v1', {ifAvailable:true}, async lock => {
       if (!lock) throw new Error('另一窗口正在更新词表');
       return collect();
     });
+    W.volumeNotice = '';
     useWordCache(next);
     W.page = 1;
     scrollTop('words');
@@ -2358,7 +2541,7 @@ async function loadWords({ force = false, full = false } = {}) {
     if (W.items.length) W.err = e;
     else Object.assign(W, { status: 'error', err: e });
   }
-  if (W.items.length) await prepareLibrary();
+  if (W.items.length) await prepareLibrary(true,newKeys);
   W.progress = '';
   W.refreshing = false;
   render();
@@ -2370,6 +2553,8 @@ const fmtGpts = (v) => (v == null ? '' : v >= 100 ? `${Math.round(v)}×` : `${v 
 // 每行的数字只受其他条件影响，切换同一行时可预览命中数量。
 function wordResults() {
   const q = W.q.trim().toLowerCase();
+  const filter = WordSignals.compile(W);
+  const needPoints = W.shape!=='all' || (W.metric==='growth' && W.fresh);
   const previous = W.previous && new Set(W.previous.keys);
   const day = today();
   const addedKeys = W.addedKeys && new Set(W.addedKeys);
@@ -2378,12 +2563,16 @@ function wordResults() {
   const counts = Object.fromEntries(Object.keys(WC_FILTERS).map(k => [k, { all: 0 }]));
   let recommended = 0, added = 0;
   const quick = { all: 0, today: 0, favorite: 0, ignored: 0, archive: 0 };
+  const focus = wordFocus.index.compile(W);
+  const countOnce = (w,scope) => W.medium!=='either' || focus.first(w,scope);
   const shown = [...W.items, ...wordArchive].filter((w, i) => {
     const archived = i >= W.items.length;
     const mark = wordMarks.get(w.kw);
     const active = !archived && mark !== 'ignored';
     const recent = active && wordHistory.get(w.kw)?.day === day;
     if (q && ![w.kw, w.desc, w.verdict, ...w.tags].some(s => s?.toLowerCase().includes(q))) return false;
+    if (!filter.matches(needPoints ? {signal:w.signal,gpts:w.gpts,points:wordHistory.get(w.kw)?.points} : w,
+        W.metric==='growth' ? wordGrowth(w) : null)) return false;
     const values = { dir: [wordDirection(w)], group: w.groups,
       verdict: [!w.verdict || w.verdict === '还没判断' ? '未判断' : w.verdict] };
     for (const key of ['type', 'trend']) {
@@ -2392,31 +2581,37 @@ function wordResults() {
     }
     const rec = w.tags.includes('推荐过'), fresh = isAdded(w);
     const misses = Object.keys(counts).filter(k => W[k] !== 'all' && !values[k].includes(W[k]));
-    if (!misses.length && (!W.added || fresh) && (!W.recommended || rec)) {
-      if (active) quick.all++;
-      if (recent) quick.today++;
-      if (mark) quick[mark]++;
-      if (archived && mark !== 'ignored') quick.archive++;
+    const inQuick = W.quick === 'today' ? recent : W.quick === 'all' ? active :
+      W.quick === 'archive' ? archived && mark !== 'ignored' : mark === W.quick;
+    const inFilters = !misses.length && (!W.added || fresh) && (!W.recommended || rec);
+    if (!focus.matches(w,inQuick && inFilters)) return false;
+    if (inFilters) {
+      if (active && countOnce(w,'all')) quick.all++;
+      if (recent && countOnce(w,'today')) quick.today++;
+      if (mark && countOnce(w,mark)) quick[mark]++;
+      if (archived && mark !== 'ignored' && countOnce(w,'archive')) quick.archive++;
     }
-    if (W.quick === 'today' ? !recent : W.quick === 'all' ? !active :
-        W.quick === 'archive' ? !archived || mark === 'ignored' : mark !== W.quick) return false;
+    if (!inQuick) return false;
     if (!misses.length) {
-      if (rec && (!W.added || fresh)) recommended++;
-      if (fresh && (!W.recommended || rec)) added++;
+      if (rec && (!W.added || fresh) && countOnce(w,'recommended')) recommended++;
+      if (fresh && (!W.recommended || rec) && countOnce(w,'added')) added++;
     }
     if ((W.added && !fresh) || (W.recommended && !rec) || misses.length > 1) return false;
     for (const k of misses.length ? misses : Object.keys(counts)) {
-      counts[k].all++;
-      for (const v of values[k]) counts[k][v] = (counts[k][v] || 0) + 1;
+      if (countOnce(w,k)) counts[k].all++;
+      for (const v of values[k]) {
+        if (countOnce(w,k+'-'+v)) counts[k][v] = (counts[k][v] || 0) + 1;
+      }
     }
-    return !misses.length;
+    return !misses.length && countOnce(w,'shown');
   });
-  const value = W.sort === 'growth' ? wordGrowth : w => w.gpts;
-  shown.sort((a,b) => {
+  const value = W.sort === 'growth' ? wordGrowth : W.sort==='heat' ? w => w.gpts : w => WordSignals.number(w,W.sort);
+  if (W.sort==='relevance' || W.sort==='volume') shown.sort(wordFocus.index.compare(W.sort,W.ascending));
+  else shown.sort((a,b) => {
     const x = value(a), y = value(b);
     return x == null || y == null ? Number(x == null) - Number(y == null) : W.ascending ? x - y : y - x;
   });
-  return { shown, counts, recommended, added, isAdded, quick };
+  return { shown, counts, recommended, added, isAdded, quick, focus, error:filter.error || focus.error };
 }
 
 function wordFilters({ counts, recommended, added, quick }) {
@@ -2432,7 +2627,7 @@ function wordFilters({ counts, recommended, added, quick }) {
   const check = (key, text, disabled = false) => `<label><input type="checkbox" data-act="w-${key}"${W[key] ? ' checked' : ''}${disabled ? ' disabled' : ''}>${text}</label>`;
   const shortcut = (k,label) => `<button type="button" class="fbtn" data-act="w-quick" data-f="${k}" aria-pressed="${W.quick === k}">${label} <span>${quick[k]}</span></button>`;
   const filters = [W.type,W.trend,W.verdict,W.group,W.recommended && '推荐过',W.added && '上次变动新增',W.quick === 'archive' && '历史'].filter(v => v && v !== 'all');
-  return `<div class="chips" aria-label="快捷筛选">${shortcut('all','全部')}${shortcut('today','今日新增')}${shortcut('favorite','收藏')}${shortcut('ignored','已忽略')}</div>
+  return `<div class="chips" aria-label="快捷筛选">${shortcut('all','全部')}${shortcut('today','本机今日新增')}${shortcut('favorite','收藏')}${shortcut('ignored','已忽略')}</div>
     ${row('dir')}
     <details${(view.querySelector('#wfilters details')?.open ?? W.more) ? ' open' : ''}>
       <summary>更多筛选${filters.length ? ' · ' + filters.join(' · ') : ''}</summary>
@@ -2450,13 +2645,68 @@ function wordFilters({ counts, recommended, added, quick }) {
 // 灰字只放标签和判断（方向、分组上面有筛选）；每段不在中间断行
 const metaLine = (parts) => parts.filter(Boolean).map((p) => `<span>${p}</span>`).join('');
 
+function wordSignalsPanel() {
+  const select = (field,label,options) => `<select aria-label="${label}" data-signal="${field}">${Object.entries(options)
+    .map(([v,text])=>`<option value="${v}"${W[field]===v?' selected':''}>${text}</option>`).join('')}</select>`;
+  const input = (field,label,type='number') => `<input type="${type}" data-signal="${field}" value="${esc(W[field])}" aria-label="${label}" placeholder="${label}"${type==='number'?' step="any"':''}>`;
+  const dates = {appearDate:'首次出现',burstDate:'爆发日'};
+  const ranges = {all:'全部日期',today:'今天',7:'近 7 天',30:'近 30 天',90:'近 90 天',custom:'自定义',unknown:'日期未知'};
+  const movement = {all:'全部变化',rise:'上涨',fall:'下降',flat:'持平',...(W.metric==='week'?{zero:'从 0 起量'}:{}),unknown:'变化未知'};
+  const extra = W.minHeat || W.minChange || W.maxChange;
+  const sort = (key,text) => `<button type="button" class="linkbtn" data-act="w-order" data-order="${key}">${text} ${W.sort!==key?'↕':W.ascending?'↑':'↓'}</button>`;
+  const counts = W.signalCounts;
+  return `<section class="word-signals" aria-label="日期和趋势">
+    <div class="ws-presets">${Object.entries(WordSignals.presetNames).map(([k,t]) =>
+      `<button type="button" class="linkbtn" data-act="w-preset" data-preset="${k}" title="使用近 7 天采样，替换当前日期和趋势条件。再点一次取消">${t}</button>`).join('')}</div>
+    <div class="ws-fields"><span title="Web.Cafe 标注，按北京时间筛选">Trends</span>
+      ${select('dateField','Google Trends 日期类型',dates)}${select('range','日期范围（北京时间）',ranges)}
+      ${sort(W.dateField,'日期')}</div>
+    ${W.range==='custom' ? `<div class="ws-fields">${input('from','开始日期','date')}至${input('to','结束日期','date')}</div>`:''}
+    <div class="ws-fields">${select('shape','多点走势',WordSignals.shapes)}
+      ${select('metric','变化指标',{week:'自身近 7 天',growth:'本机较上次'})}${select('change','变化方向',movement)}</div>
+    <div class="ws-fields ws-more">
+      <button class="linkbtn" type="button" data-act="w-advanced" aria-expanded="${!!W.advanced}">${W.advanced?'收起数值':'数值筛选'}${extra?' · 已用':''}</button>
+      <label><input type="checkbox" data-signal="fresh"${W.fresh?' checked':''}>近 7 天采样</label>
+      ${sort(W.metric,W.metric==='week'?'周涨跌':'本机涨跌')}
+      <button type="button" class="linkbtn" data-act="w-clear-signals" title="清除日期和趋势条件">清除趋势</button>
+    </div>
+    ${W.advanced ? `<div class="ws-fields">${['unknown','zero'].includes(W.change)?'':input('minChange','最低涨跌')+'% 至'+input('maxChange','最高涨跌')+'%'}
+      热度 ≥ ${input('minHeat','最低倍数')}×</div>
+      <div>跌幅填负数。全表有首次出现日 ${counts.appearDate} 个，爆发日 ${counts.burstDate} 个，词内曲线 ${counts.curve} 个。日期按北京时间筛选，缺失值不算 0。</div>`:''}
+    <div role="alert" id="ws-error"></div></section>`;
+}
+
+function wordSignalLine(w,points) {
+  const p=WordSignals.pattern({signal:w.signal,points});
+  const first=WordSignals.date(w,'appearDate'), burst=WordSignals.date(w,'burstDate');
+  const week=WordSignals.weekText(w), sampled=WordSignals.asOf(w);
+  const parts = [first && '出现 '+first,burst && '爆发 '+burst,week!=='—' && '自身近 7 天 '+week];
+  if (first && burst && burst<first) parts.push('<strong>来源日期顺序异常</strong>');
+  if (p.key==='unknown' && !parts.some(Boolean))
+    return '<div class="ws-summary">日期未知 · 走势样本不足</div>';
+  const peak=Math.max(...p.values);
+  const chart=p.key==='unknown'?'':`<svg viewBox="0 0 72 20" width="72" height="20" aria-hidden="true"><polyline fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" points="${p.values.map((x,i)=>(1+i*70/(p.values.length-1)).toFixed(1)+','+(18-16*x/peak).toFixed(1)).join(' ')}"/></svg>`;
+  const at = p.asOf || sampled;
+  const differentWeek = week!=='—' && at!==sampled;
+  return `<details class="ws-summary" data-shape="${p.key}">
+    <summary title="${esc(p.reason)}"><b>${p.label}</b> ${chart} ${parts.filter(Boolean).map(t=>'<span>'+t+'</span>').join(' ')}
+      ${at ? '<span>'+(differentWeek?'曲线 ':'采样 ')+at+'</span>' : ''}
+      ${differentWeek ? '<span>周涨跌 '+sampled+'</span>' : ''}</summary>
+    <div>${esc(p.reason)}${p.key==='unknown'?'':'<br>'+p.values.map(x=>Number(x.toPrecision(4))).join(' → ')}
+    </div>
+  </details>`;
+}
+
 function wordRow(w, i, added) {
   const mark = wordMarks.get(w.kw), growth = wordGrowth(w);
+  const focus = wordFocus.index.label(w);
   const points = wordHistory.get(w.kw)?.points || [];
   const heat = points.map(([t,v]) => fmtTime(t) + ' ' + (fmtGpts(v) || '—')).join('\n');
   return `<div class="hrow word"><span class="c-rank">${i + 1}</span>
     <div>${added ? '<span class="word-new">新增</span>' : ''}<a class="ext kw" href="${esc(kwUrl(w.kw))}" title="${esc(w.desc)}">${esc(w.kw)}</a></div>
     <span class="c-gpts" title="${esc(heat || '近 7 天热度相对 GPTs 倍数')}">${fmtGpts(w.gpts) || '—'}<small>${growth == null ? '—' : (growth > 0 ? '+' : '') + growth.toFixed(1) + '%'}</small></span>
+    <div class="wf-row"><b title="${esc(focus.source)}">月搜 ${focus.amount}</b>${focus.period ? '<span>截至 '+esc(focus.period.slice(-7))+'</span>' : ''}${focus.tags ? `<span title="${esc(focus.reason)}">${esc(focus.tags)}</span>` : ''}</div>
+    ${wordSignalLine(w,points)}
     ${w.desc ? `<div class="word-desc">${esc(w.desc)}</div>` : ''}
     <div class="tools wrap"><a class="ext trends" href="${esc(trendsUrl(w.kw))}" title="${esc(trendsTitle(w.kw))}">Trends</a>${semrushLink(w.kw)}${namesBtn(w.kw)}${competitorBtn('kw', w.kw)}${judgeTags(w.kw)}
       <button type="button" class="linkbtn" data-act="w-fav" data-kw="${esc(w.kw)}" aria-pressed="${mark === 'favorite'}">${mark === 'favorite' ? '已收藏' : '收藏'}</button>
@@ -2468,12 +2718,24 @@ function wordRow(w, i, added) {
 // 保留搜索框本身，输入中文时不打断组合输入。
 let wordPageResults;
 function renderWordList(paging = false) {
-  const results = paging && wordPageResults ? wordPageResults : (wordPageResults = wordResults());
+  const beijingDay=WordSignals.day(Date.now());
+  const results = paging && wordPageResults?.date===beijingDay && wordPageResults?.localDay===today() ?
+    wordPageResults : (wordPageResults = {...wordResults(),date:beijingDay,localDay:today()});
   const { shown, isAdded } = results;
   const pages = Math.max(1, Math.ceil(shown.length / WC_PAGE_SIZE));
   W.page = Math.max(1, Math.min(W.page, pages));
   const start = (W.page - 1) * WC_PAGE_SIZE;
   view.querySelector('#wfilters').innerHTML = wordFilters(results);
+  wordFocus.paint(results.focus);
+  const preset = WordSignals.activePreset(W);
+  for (const button of view.querySelectorAll('[data-act=w-preset]'))
+    button.setAttribute('aria-pressed',button.dataset.preset===preset);
+  view.querySelector('#ws-error').textContent = results.error;
+  for (const el of view.querySelectorAll('[data-act=w-order],[data-act=w-sort],[data-act=w-growth]')) {
+    const key = el.dataset.order || (el.dataset.act==='w-growth' ? 'growth' : 'heat');
+    const arrow = W.sort!==key ? '↕' : W.ascending ? '↑' : '↓';
+    el.textContent = el.textContent.replace(/[↕↑↓]$/,arrow);
+  }
   view.querySelector('#wcount').textContent = `${shown.length} 个`;
   view.querySelector('#wpager').innerHTML = pages === 1 ? '' :
     `<button type="button" data-act="w-prev" aria-label="上一页"${W.page === 1 ? ' disabled' : ''}>‹</button>
@@ -2531,14 +2793,22 @@ function renderWords(scheduleJudge) {
       <a class="ext linkbtn" href="${API}/app/words">网页版 ↗</a>
       <button class="btn" type="button" data-act="w-refresh"${W.refreshing ? ' disabled' : ''}>${W.refreshing ? '正在更新' : '增量更新'}</button></div>
     <div class="meta">Web.Cafe · ${W.bundled ? '预置词库 · ' + new Date(W.at).toLocaleDateString('sv') : fmtTime(W.checkedAt || W.at)} ${W.bundled ? '' : W.batch ? '增量检查' : '拉取'} · ${W.bundled ? '登录后可更新' : W.batch ? `本次检查新增 ${W.lastDelta?.added || 0}，更新 ${W.lastDelta?.updated || 0} · ${fmtTime(W.fullAt)} 全量基线` : W.meta?.skip ? '全库已核对' : W.meta?.game ? '四榜已核对' : '旧词表'} <span id="wprogress">${esc(W.progress || '')}</span><span id="wnotice">${esc(W.notice || '')}</span>${W.err ? ` · 更新失败：${esc(W.err.message)}` : ''}</div>
-    <p>更新只读取近期批次。要核对旧词变化，请在「更多筛选」中点「全库核对」。</p>
+    ${W.screened?.total ? `<div class="meta" id="w-screened">${W.lastDelta?.added===0 ? '上次新增' : '已筛'} ${W.screened.total} 个${W.lastDelta?.added===0 ? '词' : '新增词'} · 生图 ${W.screened.image} · 生视频 ${W.screened.video}
+      ${W.screened.either ? '<button type="button" class="linkbtn" data-act="w-creative-added">看新增创作词</button>' : ''}</div>` : ''}
+    <div class="meta" id="wvolume" role="status">${esc(W.volumeNotice || '')}</div>
+    <section id="word-focus" aria-label="创作方向与月搜索量"></section>
+    ${wordSignalsPanel()}
     <div id="wfilters"></div>
     </section>
     <div class="sticky"><div class="toolbar"><input class="search" type="search" placeholder="搜索关键词、标签或需求说明" value="${esc(W.q)}" aria-label="搜索关键词、标签或需求说明" data-act="w-search"></div>
     <div class="colhead word-head"><span>关键词 · <span id="wcount" role="status"></span></span><span id="wpager"></span>
       <button type="button" data-act="w-sort" title="按近 7 天相对 GPTs 热度排序">热度÷GPTs ${W.sort !== 'heat' ? '↕' : W.ascending ? '↑' : '↓'}</button>
-      <button type="button" data-act="w-growth" title="相对上次采到该词时的热度变化">增长 ${W.sort !== 'growth' ? '↕' : W.ascending ? '↑' : '↓'}</button></div></div>
+      <button type="button" data-act="w-growth" title="相对上次采到该词时的热度变化">较上次 ${W.sort !== 'growth' ? '↕' : W.ascending ? '↑' : '↓'}</button></div></div>
     <div id="wlist"></div></div>`;
+  wordFocus.mount(view.querySelector('#word-focus'),W,patch=>{
+    Object.assign(W,{page:1},patch);
+    if (S.view==='words' && view.querySelector('#wlist')) renderWordList();
+  },()=>[...W.items,...wordArchive]);
   renderWordList();
 }
 
@@ -2735,6 +3005,7 @@ async function loadRefs({ force = false } = {}) {
       if (!s) return;
       size ||= s.rows.length;
       s.rows.forEach((r, i) => {
+        // 保留原表各行及份额，判断首次出现和添加竞对时再归并别名。
         if (seen.has(r.d)) return;
         seen.add(r.d);
         items.push({ ...r, rank: (page - 1) * size + i + 1 });
@@ -2791,8 +3062,14 @@ async function stopRefs() {
   render();
 }
 
-const refPrevSet = () => (R.prev ? (R._prevSet?.src === R.prev ? R._prevSet.set : (R._prevSet = { src: R.prev, set: new Set(R.prev.domains) }).set) : null);
-const refIsNew = (x) => { const p = refPrevSet(); return !!p && !p.has(x.d); };
+function baselineDomains(domains) {
+  return new Set(domains.map(d => ReportHost.withoutWww(normHost(d))));
+}
+function refIsNew(x) {
+  if (!R.prev) return false;
+  if (R._prevSet?.src !== R.prev) R._prevSet = {src:R.prev, set:baselineDomains(R.prev.domains)};
+  return !R._prevSet.set.has(ReportHost.withoutWww(normHost(x.d)));
+}
 
 // ---------- 找站：域龄（用户 10-12 同意资深用户的建议：从在收钱的站里找新站）----------
 // 复用本机服务查注册日：先一次 20 个拿本机已经查过的（秒出），再 6 路并发查没查过的。
@@ -2842,14 +3119,13 @@ async function lookupRefAges() {
       if (!alive()) return;
       groups.push(...r.items);
     }
-    // 主机名 → 可注册域名：在归并结果里取能对上的最长那个
-    const keys = [...new Set(groups.map((g) => g.domain))].sort((a, b) => b.length - a.length);
+    // 只认同站的归并结果。缺少租户信息时不能借用平台的注册日。
     const hostedOf = new Map(groups.map((g) => [g.domain, g.hosted]));
     const dom = {};
     for (const x of items) {
       const h = normHost(x.d);
-      const d = keys.find((k) => h === k || h.endsWith('.' + k));
-      dom[x.d] = d ? { d, hosted: hostedOf.get(d) || null } : null;
+      const d = ReportHost.siteKey(h);
+      dom[x.d] = d && hostedOf.has(d) ? { d, hosted: hostedOf.get(d) || null } : null;
     }
     R.dom = dom;
     const look = [...new Set(Object.values(dom).filter((m) => m && !m.hosted).map((m) => m.d))];
@@ -2930,8 +3206,9 @@ const refRegText = () => (R.regStatus === 'running' ? (R.regTotal ? `在查注�
 
 function refsShown() {
   const q = R.q.trim().toLowerCase();
+  const matches = ReportHost.matchDomain(q);
   return R.items.filter((x) => (R.ind === 'all' || x.industry === R.ind) && (R.filter === 'all' || refIsNew(x)) && (!R.young || refYoung(x)) &&
-    (!q || x.d.includes(q) || x.industry.toLowerCase().includes(q)));
+    (!q || matches(x.d) || x.industry.toLowerCase().includes(q)));
 }
 
 // 两行信息条：第一行 名次 | 域名 + 打开 + 首次出现 | 份额；第二行 域龄（1 年内蓝底）· 行业（放不下就省略，「未知」不写）…… 全球排名
@@ -2939,7 +3216,7 @@ function refRow(x, no) {
   const ind = x.industry && x.industry !== '未知' ? x.industry : '';
   const rank = x.grank && x.grank !== '-' ? x.grank : '';
   return `<div class="hrow ref"><span class="c-rank" title="sim 表里第 ${esc(x.rank)} 名">${esc(no)}</span>
-    <span class="dname"><a class="ext" href="${esc(domainUrl(x.d))}" title="在 sim 看 ${esc(x.d)} 的新进关键词">${esc(x.d)}</a><a class="ext site" href="https://${esc(x.d)}/" title="打开 ${esc(x.d)}" aria-label="打开 ${esc(x.d)}">${ICON_OPEN}</a>${backlinksBtn(x.d)}${competitorBtn('domain', x.d)}${
+    <span class="dname"><a class="ext" href="${esc(domainUrl(ReportHost.withoutWww(normHost(x.d))))}" title="在 sim 看 ${esc(x.d)} 的新进关键词">${esc(x.d)}</a><a class="ext site" href="https://${esc(x.d)}/" title="打开 ${esc(x.d)}" aria-label="打开 ${esc(x.d)}">${ICON_OPEN}</a>${backlinksBtn(x.d)}${competitorBtn('domain', x.d)}${
       refIsNew(x) ? '<span class="badge new" title="上一份里没有">首次出现</span>' : ''}</span>
     <span class="c-share">${esc(x.share)}</span>
     <div class="tools refmeta"><span class="agecell" data-host="${esc(x.d)}">${agePill(x)}</span>${ind ? `<span class="ind" title="${esc(ind)}">${esc(ind)}</span>` : ''}${
@@ -2948,6 +3225,7 @@ function refRow(x, no) {
 
 function renderRefList() {
   const shown = refsShown();
+  CompetitorPanel.bindBatch(view.querySelector('#rcount')?.parentElement, 'Stripe 站', shown.map(x => x.d));
   const list = view.querySelector('#rlist');
   const count = view.querySelector('#rcount');
   if (count) count.textContent = `${shown.length} 个`;
@@ -3132,7 +3410,7 @@ function groupHosts(rows, p) {
       throw new Error('着陆页链接不完整或重复，请检查原表后重试');
     }
     seen.add(url.href);
-    const host = url.hostname.toLowerCase().replace(/^www\./, '');
+    const host = ReportHost.withoutWww(url.hostname);
     if (host === p) continue;
     if (!host.endsWith('.' + p)) throw new Error('着陆页与所选平台不符，请检查原表后重试');
     const c = r.parsed;
@@ -3196,7 +3474,7 @@ async function hostedCache(p) {
 }
 
 function hostedView(p, data) {
-  return {p, ...data, base:data?.prev ? new Set(data.prev.domains) : null};
+  return {p, ...data, base:data?.prev ? baselineDomains(data.prev.domains) : null};
 }
 
 async function loadHostedView() {
@@ -3352,12 +3630,13 @@ async function stopLand() {
 }
 
 const fmtClicks = (n) => (n == null ? '—' : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(n >= 1e4 ? 0 : 1)}K` : String(n));
-const hostIsNew = x => !!T.view?.base && !T.view.base.has(x.d);
+const hostIsNew = x => !!T.view?.base && !T.view.base.has(ReportHost.withoutWww(x.d));
 
 function hostedShown() {
   const q = T.q.trim().toLowerCase();
+  const matches = ReportHost.matchDomain(q);
   return T.view.items.filter(x => (T.filter === 'all' || hostIsNew(x)) &&
-    (!q || x.d.includes(q) || x.tops?.some(word => word.toLowerCase().includes(q))));
+    (!q || matches(x.d) || x.tops?.some(word => word.toLowerCase().includes(q))));
 }
 
 async function copyHosted(btn) {
@@ -3388,6 +3667,7 @@ function hostRow(x, no) {
 
 function renderHostedList() {
   const shown = hostedShown();
+  CompetitorPanel.bindBatch(view.querySelector('#hcount')?.parentElement, '托管站 · ' + T.view.p, shown.map(x => x.d));
   const copy = view.querySelector('[data-act="h-copy"]');
   if (copy) { copy.textContent = `复制 ${shown.length} 个`; copy.disabled = !shown.length; }
   view.querySelector('#hcount').textContent = `${shown.length} 个`;
@@ -3449,6 +3729,18 @@ function renderHosted() {
 const NAME_TLDS = ['com', 'net', 'org', 'ai', 'io', 'app', 'video', 'wiki'];  // wiki：用户 10-12 加
 const NAME_STOP = new Set(['to', 'for', 'and', 'the', 'a', 'an', 'of', 'in', 'on', 'with', 'by', 'at', 'my', 'your']);
 const N = { q: '', draft: '', word: null, status: 'idle', forms: [], rows: [], done: 0, run: 0 };
+const nameHistory = window.createRecentQueries('name-query-history-v1', q => normKw(q).toLowerCase(), () => {
+  if (S.view === 'names') render();
+});
+
+function recentNameButtons() {
+  if (!nameHistory.items.length) return '';
+  const buttons = nameHistory.items.map(q => `<button type="button" class="fbtn" data-act="n-recent" data-kw="${esc(q)}"
+    title="重新查询「${esc(q)}」" aria-label="重新查询 ${esc(q)}">${esc(q)}</button>`).join('');
+  return `<div class="name-recent" role="group" aria-label="最近查询">
+    <div class="stat-row"><span>最近查询</span><button type="button" data-act="n-clear" aria-label="清空最近查询">清空</button></div>
+    <div class="chips">${buttons}</div></div>`;
+}
 
 // 组合：连写、连字符、去掉 to / for / the 这类虚词（连写、连字符）、to → 2、for → 4
 function nameForms(kw) {
@@ -3491,8 +3783,14 @@ async function checkName(row, alive) {
   return null;
 }
 
-async function runNames(q) {
+async function runNames(q, { retry = false } = {}) {
   const forms = nameForms(q);
+  // 断线重试上次的词时，用户可能已经在输入下一个词。
+  if (!retry) {
+    N.draft = q;
+    N.word = findNameWord(q);
+  }
+  const history = forms.length ? nameHistory.save(q) : null;
   const my = ++N.run;
   const alive = () => my === N.run;
   Object.assign(N, { q, forms, status: forms.length ? 'running' : 'bad', done: 0, err: null, sug: [], sugStatus: forms.length ? 'loading' : '', sugErr: '',
@@ -3532,7 +3830,7 @@ async function runNames(q) {
       if (alive()) { Object.assign(N, { sugStatus: 'off', sugErr: e.down ? '本机查询服务没有响应' : e.message }); render(); }
     }
   })();
-  await Promise.all([Promise.all(Array.from({ length: 6 }, worker)), suggest]);
+  await Promise.all([Promise.all(Array.from({ length: 6 }, worker)), suggest, history]);
   if (!alive()) return;
   Object.assign(N, down ? { status: 'error', err: down } : { status: 'done' });
   render();
@@ -3552,21 +3850,25 @@ function namesSorted(rows, freeFirst = false) {
 function nameRow(x) {
   const st = nameState(x.r);
   const name = st === 'free' ? `<div class="dname"><span>${esc(x.d)}</span></div>`
-    : `<div class="dname"><a class="ext" href="${esc(domainUrl(x.d))}" title="在 sim 看 ${esc(x.d)} 的新进关键词">${esc(x.d)}</a>` +
+    : `<div class="dname"><a class="ext" href="${esc(domainUrl(ReportHost.withoutWww(normHost(x.d))))}" title="在 sim 看 ${esc(x.d)} 的新进关键词">${esc(x.d)}</a>` +
       `<a class="ext site" href="https://${esc(x.d)}/" title="打开 ${esc(x.d)}" aria-label="打开 ${esc(x.d)}">${ICON_OPEN}</a>${st === 'reg' || st === 'hidden' ? backlinksBtn(x.d) : ''}</div>`;
   if (st === 'reg') return `<div class="drow">${name}<span class="c-reg" title="来源：${esc(x.r.source)}">${esc(x.r.reg)}</span><span class="c-age">${ageText(x.r.reg)}</span></div>`;
   const text = { pending: '查询中…', hidden: '已注册 · 不公开注册日', fail: '没查成', free: '<span class="badge free">未注册</span>' }[st];
   return `<div class="drow${st === 'free' ? ' free' : ''}">${name}<span class="c-miss" title="${esc(x.r?.source || '')}">${text}</span></div>`;
 }
 
+// 筛选可能隐藏已有词。只查已加载的词库和历史，保留传入的大小写。
+function findNameWord(kw) {
+  const key = kw.toLowerCase();
+  const match = w => w.kw.toLowerCase() === key;
+  return W.items.find(w => w.kw === kw) || wordArchive.find(w => w.kw === kw) ||
+    W.items.find(match) || wordArchive.find(match) || null;
+}
+
 // 列表跳转只传当前词，不自动请求注册局或域名建议模型。
 function openNames(kw = '') {
   if (kw) {
-    const key = kw.toLowerCase();
-    // 筛选可能隐藏已有词。只查已加载的词库和历史，保留传入的大小写。
-    const match = w => w.kw.toLowerCase() === key;
-    N.word = W.items.find(w => w.kw === kw) || wordArchive.find(w => w.kw === kw) ||
-      W.items.find(match) || wordArchive.find(match) || null;
+    N.word = findNameWord(kw);
     if (kw !== N.q) {
       ++N.run;
       Object.assign(N, { status:'idle', q:'', rows:[], forms:[], sug:[], err:null });
@@ -3589,7 +3891,8 @@ function renderNames() {
   const count = (s) => N.rows.filter((x) => nameState(x.r) === s).length;
   let html = `<div class="list"><section class="status">
     <form class="namebar" data-act="n-form"><input class="search" type="search" data-act="n-input" placeholder="关键词，比如 pdf to jpg" value="${esc(N.draft)}" aria-label="关键词" autocomplete="off">
-      <button class="btn primary" type="submit">查询</button></form>${nameContext()}`;
+      <button class="btn primary" type="submit">查询</button></form>${recentNameButtons()}${nameContext()}`;
+  if (nameHistory.temporary) html += '<div class="meta" role="status">最近查询的变更仅在当前侧栏生效。</div>';
   if (N.status === 'bad') html += '<div class="meta">只能查英文字母和数字组成的关键词。</div>';
   if (N.forms.length) {
     html += `<div class="meta">「${esc(N.q)}」的组合 · ${N.forms.map(esc).join(' · ')} × .${NAME_TLDS.join(' .')}</div>`;
@@ -3605,6 +3908,10 @@ function renderNames() {
     if (sugHead) html += `<div class="group">${esc(sugHead)}</div>` + namesSorted(N.sug, true).map(nameRow).join('');
   }
   view.innerHTML = html + '</div>';
+  if (N.rows.length) {
+    const registered = [...N.rows, ...N.sug].filter(x => ['reg','hidden'].includes(nameState(x.r)));
+    CompetitorPanel.bindBatch(view.querySelector('.colhead .c-kw'), '查域名 · 已注册', registered.map(x => x.d), '已注册的加入竞对');
+  }
 }
 
 // ---------- 事件 ----------
@@ -3614,12 +3921,11 @@ function queryDomain(value, { keepWww = false } = {}) {
   if (/\s/.test(raw)) throw new Error('请输入有效域名，例如 example.com');
   const u = new URL(/^[a-z][a-z\d+.-]*:\/\//i.test(raw) ? raw : `https://${raw}`);
   const host = u.hostname.toLowerCase().replace(/\.$/, '');
-  const domain = keepWww ? host : host.replace(/^www\./, '');
-  if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password || u.port || domain.length > 253 ||
-      !domain.includes('.') || !domain.split('.').every((part) => /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(part))) {
+  if (!['http:', 'https:'].includes(u.protocol) || u.username || u.password || u.port || host.length > 253 ||
+      !host.includes('.') || !host.split('.').every((part) => /^[a-z\d](?:[a-z\d-]{0,61}[a-z\d])?$/i.test(part))) {
     throw new Error('请输入有效域名，例如 example.com');
   }
-  return domain;
+  return keepWww ? host : ReportHost.withoutWww(host);
 }
 
 function openBacklinks(value) {
@@ -3679,7 +3985,7 @@ view.addEventListener('click', async (ev) => {
   if (M?.pending && ['hot-scope', 'hot-window', 'hot-gone-window', 'hot-more', 'hot-filter', 'hot-gone'].includes(act)) return;
   if (M && !['collect', 'collect-all', 'resume', 'hot-refresh'].includes(act) && clearHotIntent(M)) render();
   if (act === 'scan') runDomains();
-  else if (act === 'retry') M ? probeHot(M, { explicit: true }) : S.view === 'names' ? runNames(N.q) : runDomains();
+  else if (act === 'retry') M ? probeHot(M, { explicit: true }) : S.view === 'names' ? runNames(N.q, { retry: true }) : runDomains();
   else if (act === 'copy-cmd') { await navigator.clipboard.writeText(SERVICE_CMD); el.textContent = '已复制'; }
   else if (act === 'dom-sort') {
     D.sortDesc = D.sort === el.dataset.f && !D.sortDesc;
@@ -3705,6 +4011,16 @@ view.addEventListener('click', async (ev) => {
   else if (act === 'w-refresh') loadWords({ force: true });
   else if (act.startsWith('w-') && Object.hasOwn(WC_FILTERS, act.slice(2))) changeWords({ [act.slice(2)]: el.dataset.f });
   else if (act === 'w-reset') changeWords(wordDefaults);
+  else if (act === 'w-creative-added') changeWords({...wordDefaults,added:true,medium:'either',sort:'relevance'});
+  else if (act === 'w-advanced') { W.advanced=!W.advanced; render({scheduleJudge:false}); }
+  else if (act === 'w-preset') {
+    const key = el.dataset.preset;
+    if (WordSignals.activePreset(W)===key) changeWords(WordSignals.defaults);
+    else changeWords({...WordSignals.defaults,...WordSignals.presets[key],
+      sort:key==='new'?'appearDate':'heat',ascending:false});
+  }
+  else if (act === 'w-clear-signals') changeWords({...WordSignals.defaults,sort:'heat',ascending:false,advanced:false});
+  else if (act === 'w-order') changeWords({sort:el.dataset.order,ascending:W.sort===el.dataset.order && !W.ascending});
   else if (act === 'w-audit') loadWords({force: true, full: true});
   else if (act === 'w-quick') changeWords({quick: el.dataset.f});
   else if (act === 'w-fav' || act === 'w-ignore') syncWordMarks([el.dataset.kw,
@@ -3720,6 +4036,8 @@ view.addEventListener('click', async (ev) => {
   else if (act === 'r-filter') { R.filter = el.dataset.f; scrollTop('refs'); render(); }
   else if (act === 'r-young') { R.young = !R.young; scrollTop('refs'); render(); }
   else if (act === 'n-go') openNames(el.dataset.kw);
+  else if (act === 'n-recent') runNames(el.dataset.kw);
+  else if (act === 'n-clear') { await nameHistory.save(''); view.querySelector('[data-act="n-input"]')?.focus({preventScroll:true}); }
   else if (act === 'bl-go') openBacklinks(el.dataset.domain);
   else if (act === 'watch-go') {
     const { domain, kw } = el.dataset;
@@ -3749,6 +4067,13 @@ $('#query-form')?.addEventListener('input', ev => {
 });
 
 view.addEventListener('input', (ev) => {
+  const field=ev.target.dataset.signal;
+  if (field && ev.target.tagName==='INPUT' && ev.target.type!=='checkbox') {
+    W[field]=ev.target.value;
+    W.page=1;
+    renderWordList();
+    return;
+  }
   if (['w-search','r-search','h-search'].includes(ev.target.dataset.act)) S.queryFrom = null;
   if (ev.target.dataset.act === 'w-search') { W.q = ev.target.value; W.page = 1; scrollTop('words'); renderWordList(); }
   else if (ev.target.dataset.act === 'r-search') { R.q = ev.target.value; renderRefList(); }
@@ -3765,6 +4090,15 @@ view.addEventListener('input', (ev) => {
 
 view.addEventListener('change', async (ev) => {
   const el = ev.target;
+  const field=el.dataset.signal;
+  if (field) {
+    if (el.tagName==='INPUT' && el.type!=='checkbox') return;
+    const patch = {[field]:el.type==='checkbox'?el.checked:el.value};
+    if (field==='metric' && W.change==='zero') patch.change='all';
+    if (field==='change' && ['unknown','zero'].includes(el.value)) Object.assign(patch,{minChange:'',maxChange:''});
+    if ((field==='dateField' && W.sort===W.dateField) || (field==='metric' && W.sort===W.metric)) patch.sort=el.value;
+    return changeWords(patch);
+  }
   if (el.dataset.act === 'w-page') changeWords({ page: Number(el.value) });
   else if (el.dataset.act === 'w-recommended' || el.dataset.act === 'w-added') changeWords({ [el.dataset.act.slice(2)]: el.checked });
   else if (el.dataset.act === 'dom-base') {

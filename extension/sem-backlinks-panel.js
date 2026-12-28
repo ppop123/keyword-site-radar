@@ -1,24 +1,48 @@
 /* global API, S, view, render, esc, activeTab, semrushBacklinksUrl, scrollTop */
 // 外链原始数据默认逐页落本机 SQLite。侧栏只保留当前 100 条预览。
 (() => {
-  const {kinds, columns, csvCell, csvFileName, verifyDrRevision, findTargetDomains, renderTargetChoices} = window.SemBacklinksShared;
-  const queryHint = {domain:'输入域名或片段', sourceSite:'输入来源网站', sourceUrl:'输入来源网址'};
+  const {targetHost, recentTargets, columns, csvCell, csvValue, channelHTML, csvFileName, verifyDrRevision, findTargetDomains, renderTargetChoices} = window.SemBacklinksShared;
   let shownQuery = null, targetPicker = null, manualScope = false;
   let openedDomain = '', operation = '', refused = '', drMessage = '';
   let reportTabId = null, opening = null, handoff = 0;
-  let drBatch = null;
+  let drBatch = null, channels = {}, analysis = null, poll = null;
+  let discover = localStorage.getItem('bl-public-entries') !== 'off';
+  const options = () => busy ? {} : {analyze:true, ...channels};
+  function resetChannels() {
+    channels = {};
+    analysis = null;
+    clearTimeout(poll);
+  }
+  function waitForEntries() {
+    clearTimeout(poll);
+    if (!analysis?.pending) return;
+    poll = setTimeout(async () => {
+      if (S.view !== 'backlinks' || targetPicker || busy || readError) return;
+      if (loading || operation || document.hidden) return waitForEntries();
+      const id = readId;
+      try {
+        const status = await request('entry-status',{});
+        if (id !== readId || busy || S.view !== 'backlinks') return;
+        if (loading || operation || (status.pending && status.generation===analysis?.generation)) return waitForEntries();
+        // 入口变化可能令记录移出筛选范围，重读时从第一页开始。
+        if (channels.channelAction || channels.autoReusable) offset=0;
+        await load();
+      } catch (e) { if (id === readId) { error=e.message;redraw();waitForEntries(); } }
+    }, 3500);
+  }
   // 切换视图只撤销自动跳转，本机查询仍然可以完成。
   function cancelHandoff() {
     ++handoff;
     opening = null;
   }
   let source = null, run = null, reportRun = null, runs = [], historyOffset = 0, historyTotal = 0, rows = [], total = 0, domainCount = 0;
-  let kind = 'domain', draft = '', filter = {}, runId = '', offset = 0;
+  let draft = '', filter = {}, runId = '', offset = 0;
   let through = null, readError = false, sourceRead = 0;
   let firstSeenOrder = '', drOrder = '', onlyReusable = false;
   let shownOffset = 0, shownFirstSeenOrder = '', shownDrOrder = '', reusableRevision = null, drRevision = null;
   let busy = false, loading = false, stopped = false, error = '', phase = '', initialized = false, readId = 0, runningTab = null;
   const redraw = () => { if (S.view === 'backlinks') render(); };
+  const recent = recentTargets(redraw);
   const report = url => { try { const u = new URL(url); return u.origin === 'https://sem.3ue.co' && u.pathname === '/analytics/backlinks/backlinks/' && u.searchParams.get('searchType') === 'domain'; } catch { return false; } };
   function context(url) {
     const u = new URL(url);
@@ -31,11 +55,13 @@
     u.searchParams.sort(); return u.href;
   }
   const reportContext = url => {try{return context(url);}catch{return '';}};
-  function matchesDomain(tab) {
-    if (!tab || tab.status !== 'complete' || tab.pendingUrl) return false;
+  function matchesTarget(tab) {
     if (!openedDomain) return true;
     const url = reportContext(tab.url);
     return !!url && new URL(url).searchParams.get('q') === openedDomain;
+  }
+  function matchesDomain(tab) {
+    return !!tab && tab.status === 'complete' && !tab.pendingUrl && matchesTarget(tab);
   }
   // 独立页切回插件后，活动标签是插件自己。只沿用本次跳转绑定的报表。
   async function currentReport() {
@@ -45,7 +71,8 @@
     const self = await chrome.tabs.getCurrent();
     if (!self || self.id !== tab.id) return null;
     const tabs = await chrome.tabs.query({currentWindow:true});
-    return tabs.find(t => t.id === reportTabId && report(t.url) && matchesDomain(t)) || null;
+    // 导航未提交时保留原报表的绑定，是否允许采集仍由 matchesDomain 判断。
+    return tabs.find(t => t.id === reportTabId && report(t.url) && matchesTarget(t)) || null;
   }
   async function openReport(active = true) {
     if (!openedDomain || opening || busy || operation) return;
@@ -78,10 +105,28 @@
   chrome.tabs.onUpdated.addListener((id, info) => {
     if (S.view === 'backlinks' && (id === reportTabId || id === source?.id || id === S.tab?.id) && (info.url || info.status)) onContext();
   });
+  // Chrome 有时已能查到 pendingUrl，却要等新页面提交才发 onUpdated。
+  // 只检查可操作或正在跳转的报表。导航撤销也可能不发事件。
+  let reportCheck, checkedSource = null, pendingFrom = null;
+  function watchReport() {
+    clearTimeout(reportCheck);
+    const shown=source;
+    if (busy || !shown || (!matchesTarget(shown) && !resumableRun() && !shown.pendingUrl && shown.status!=='loading')) return;
+    reportCheck=setTimeout(async () => {
+      if (S.view!=='backlinks' || busy || source!==shown) return;
+      if (document.hidden || view.hidden) return watchReport();
+      const tab=await chrome.tabs.get(shown.id).catch(()=>null);
+      if (S.view!=='backlinks' || busy || source!==shown) return;
+      if (!tab || tab.status!==shown.status || tab.pendingUrl!==shown.pendingUrl || tab.url!==shown.url) return onContext();
+      watchReport();
+    }, 1000);
+  }
   function resumableRun() {
-    const expected = matchesDomain(source) && reportContext(source.url);
+    // 本机记录可归并为 example.com。续采只认原报表（含 www 和全部筛选），不放宽新采集的域名限制。
+    const expected = source?.status === 'complete' && !source.pendingUrl && reportContext(source.url);
     if (!expected) return null;
-    return [run, reportRun].find(item => item?.state === 'paused' && reportContext(item.url) === expected) || null;
+    return [run, reportRun].find(item => item?.state === 'paused' &&
+      (!openedDomain || item.domain === openedDomain || matchesDomain(source)) && reportContext(item.url) === expected) || null;
   }
   async function request(action, body) {
     let response;
@@ -106,15 +151,17 @@
     if (!result?.result || result.result.error) throw Error(result?.result?.error || '采集页面已关闭或刷新，进度已保留');
     return result.result.value;
   }
+  let checkpointRead = 0;
   async function readReportRun(reportUrl) {
-    if (!reportUrl) return null;
+    if (!reportUrl) return {run:null, checked:false};
+    const revision = ++checkpointRead;
     try {
       const history = await request('runs', {reportUrl,limit:1});
-      return history.items[0] || null;
+      return {run:history.items[0] || null, checked:true, revision};
     } catch (e) {
       // 续采状态暂不可用时仍可查询外链，已确认的同报表记录保留。
-      if (e.status === 400) return null;
-      return reportRun && reportContext(reportRun.url) === reportUrl ? reportRun : null;
+      const keep = e.status !== 400 && reportRun && reportContext(reportRun.url) === reportUrl;
+      return {run:keep ? reportRun : null, checked:false, revision};
     }
   }
   async function onContext(explicit = false) {
@@ -123,16 +170,30 @@
       const tab = await currentReport();
       if (id !== sourceRead) return;
       const previousReport = matchesDomain(source) && reportContext(source.url);
+      // 只复用已查完断点的报表。首次查询途中发生跳转，撤销后仍要补查。
+      if (explicit || !tab || tab.id !== source?.id) pendingFrom = null;
+      else if (tab.pendingUrl && source?.status === 'complete' && !source.pendingUrl) {
+        pendingFrom = source === checkedSource ? reportContext(source.url) : null;
+      }
       source = tab;
-      const activeReport = matchesDomain(source) && reportContext(source.url);
-      if (busy || operation) { redraw(); return; }
+      watchReport(); // 读取本机断点期间也要响应没有 onUpdated 的导航。
+      const activeReport = source?.status === 'complete' && !source.pendingUrl && reportContext(source.url);
+      const returned = activeReport && activeReport === pendingFrom;
+      if (!source?.pendingUrl && source?.status !== 'loading') pendingFrom = null;
+      if (busy || operation) { redraw(); if (!busy) waitForEntries(); return; }
+      if (!explicit && !loading && !readError && !targetPicker) waitForEntries();
+      if (returned) {
+        checkedSource = source;
+        return redraw();
+      }
       // 域名入口已发起本机查询。切换浏览器标签只更新采集条件，不换查询对象。
       if (openedDomain && !explicit) {
         // 加载中已能看到新 URL，等报表就绪再按筛选读取断点。重复事件以最后一次读取为准。
         if (activeReport) {
           const latest = await readReportRun(activeReport);
-          if (id !== sourceRead || busy || operation) return;
-          reportRun = latest;
+          if (id !== sourceRead || latest.revision !== checkpointRead || busy || operation) return;
+          reportRun = latest.run;
+          checkedSource = latest.checked ? source : null;
         }
         redraw();
         return;
@@ -140,17 +201,18 @@
       if (targetPicker && (explicit || activeReport && activeReport !== previousReport)) {
         const picker = targetPicker;
         const latest = await readReportRun(activeReport);
-        if (id !== sourceRead || busy || operation || picker !== targetPicker) return;
-        reportRun = latest;
+        if (id !== sourceRead || (activeReport && latest.revision !== checkpointRead) || busy || operation || picker !== targetPicker) return;
+        reportRun = latest.run;
+        checkedSource = latest.checked ? source : null;
         if (explicit) await lookupTargets(picker.query);
         else redraw();
         return;
       }
       if (!initialized || explicit) {
         initialized = true;
-        if (explicit) {through=null;reusableRevision=null;drRevision=null;if (drOrder) offset=0;}
+        if (explicit) {through=null;reusableRevision=null;drRevision=null;if (drOrder || readError || channels.channelAction || channels.autoReusable) offset=0;}
         if (source && !manualScope) {
-          kind = 'domain'; draft = new URL(source.url).searchParams.get('q') || '';
+          draft = targetHost(new URL(source.url).searchParams.get('q'));
           filter = {domain:draft}; runId = ''; offset = 0; historyOffset = 0; through = null;reusableRevision=null;drRevision=null;
         }
         await load();
@@ -182,24 +244,21 @@
       }
     }
   }
-  function applyScope(next, openIfMissing = false) {
-    manualScope = true;
-    filter = next; runId=''; offset=0; historyOffset=0; through=null; reusableRevision=null; drRevision=null;
-    return load(openIfMissing ? handoff : null);
-  }
   function resetScope() {
     cancelHandoff();
+    checkedSource = pendingFrom = null;
     reportTabId = null;
     ++sourceRead;
     source = run = reportRun = shownQuery = targetPicker = null;
     rows = []; runs = []; total = domainCount = historyTotal = 0;
     shownOffset = 0; shownFirstSeenOrder = shownDrOrder = firstSeenOrder = drOrder = '';
+    resetChannels();
     onlyReusable = readError = false;
-    kind = 'domain'; refused = '';
+    refused = '';
     scrollTop('backlinks');
     S.tableScroll.backlinks = 0;
   }
-  function openDomain(domain) {
+  function openDomain(domain, openIfMissing = true) {
     if (busy || operation) {
       refused = domain;
       scrollTop('backlinks');
@@ -207,9 +266,10 @@
       return;
     }
     resetScope();
-    initialized = true;
+    initialized = manualScope = true;
     draft = openedDomain = domain;
-    applyScope({domain}, true);
+    filter = {domain}; runId=''; offset=0; historyOffset=0; through=null; reusableRevision=null; drRevision=null;
+    load(openIfMissing ? handoff : null, null, true);
   }
   function exitDomain() {
     if (busy || operation) return;
@@ -223,27 +283,34 @@
   }
   function selectTarget(domain) {
     if (busy || loading) return;
-    kind = 'domain'; draft = domain; onlyReusable = false;
-    applyScope({domain});
+    openDomain(domain, false);
+    onContext();
   }
-  async function load(autoOpenId = null) {
+  async function load(autoOpenId = null, analysisRevision = null, rememberTarget = false) {
     targetPicker = null;
     drMessage = '';
     const id = ++readId;
-    const query = {filter:{...filter}, runId, onlyReusable, firstSeenOrder, drOrder, drRevision};
+    const query = {filter:{...filter}, runId, onlyReusable, firstSeenOrder, drOrder, drRevision, channels:{...channels}};
     const historyScope = filter.domain ? {...filter} : {};
     const reportUrl = matchesDomain(source) && !busy ? reportContext(source.url) : '';
     loading = true; error = ''; redraw();
     try {
       const [result, history, currentRun] = await Promise.all([
-        request('rows', {...filter, ...(runId ? {runId} : {}), ...(through==null?{}:{through}), ...(firstSeenOrder?{firstSeenOrder}:{}), ...(drOrder?{drOrder}:{}), ...(drRevision?{drRevision}:{}), ...(onlyReusable&&reusableRevision?{reusableRevision}:{}), onlyReusable, offset, limit:100}),
+        request('rows', {...options(), ...filter, ...(analysisRevision?{analysisRevision}:{}), ...(runId ? {runId} : {}), ...(through==null?{}:{through}), ...(firstSeenOrder?{firstSeenOrder}:{}), ...(drOrder?{drOrder}:{}), ...(drRevision?{drRevision}:{}), ...(onlyReusable&&reusableRevision?{reusableRevision}:{}), onlyReusable, offset, limit:100}),
         request('runs', {...historyScope,offset:historyOffset,limit:100}),
         readReportRun(reportUrl),
       ]);
       if (id !== readId) return;
+      if (!result.analysis && Object.keys(channels).length) throw Error('服务不支持分析筛选，请清除筛选并重启本机服务。');
+      if (analysisRevision && result.analysis?.revision!==analysisRevision) throw Error('外链分析已更新，请刷新后重试');
+      analysis = result.analysis || null;
       const revision = verifyDrRevision(result, query);
+      if (rememberTarget) {
+        await recent.remember(query.filter.domain);
+        if (id !== readId) return;
+      }
       if (offset>0 && offset>=result.total) {
-        drRevision=revision;offset=Math.max(0,Math.ceil(result.total/100)-1)*100;return load();
+        drRevision=revision;offset=Math.max(0,Math.ceil(result.total/100)-1)*100;return load(null,analysis?.revision);
       }
       shownQuery=query;
       shownOffset=offset;shownFirstSeenOrder=firstSeenOrder;shownDrOrder=drOrder;
@@ -251,18 +318,26 @@
       rows = result.items; through=result.through; readError=false; total = result.total; domainCount = result.sourceDomainCount; runs = history.items; historyTotal = history.total;
       if (!busy) {
         run = runId ? runs.find(r => r.id === runId) || null : runs[0] || null;
-        if (reportUrl && reportUrl === reportContext(source?.url)) reportRun = currentRun;
-        // 仅站点跳转时自动开报表。已采集过的空报表、手动查询和刷新都留在本机。
+        // 重复通知会得到新的标签对象，按实际断点请求的先后顺序判定结果。
+        if (reportUrl && currentRun.revision === checkpointRead && matchesDomain(source) && reportUrl === reportContext(source.url)) {
+          reportRun = currentRun.run;
+          checkedSource = currentRun.checked ? source : null;
+        }
+        // 站点跳转和最近查询沿用相同规则。已采集过的空报表、手动查询和刷新都留在本机。
         if (autoOpenId === handoff && total === 0 && historyTotal === 0 && S.view === 'backlinks') openReport();
       }
     } catch (e) {
       if (id !== readId) return;
+      if (rememberTarget && e.status === 400 && e.message === '域名后缀无效') {
+        openedDomain = '';
+        return lookupTargets(query.filter.domain, true);
+      }
       if (e.code === 'DR4_UNSUPPORTED') {
         drOrder = ''; drRevision = null; firstSeenOrder = shownFirstSeenOrder;
       }
       error = e.message; readError = true;
     }
-    finally { if (id === readId) { loading = false; redraw(); } }
+    finally { if (id === readId) { loading = false; redraw(); if (!busy && !readError) waitForEntries(); } }
   }
   async function guard(tab, expected) {
     const now = await chrome.tabs.get(tab.id);
@@ -291,14 +366,14 @@
     if (!stopped) throw Error('刷新报表超时，进度已保留，请稍后继续');
   }
   async function collect(resume) {
-    if (busy || loading || !matchesDomain(source)) return;
+    if (busy || loading || (resume ? !resumableRun() : !matchesDomain(source))) return;
     const shown = source && {...source};
     const resumeCandidate = resume ? resumableRun() : null;
     busy = true; stopped = false; error = ''; phase = '正在刷新报表'; ++sourceRead; redraw();
     try {
       source = await currentReport();
       if (!source) throw Error('请切到 Semrush 域名外链报表后采集');
-      if (!matchesDomain(source)) throw Error(`请先打开 ${openedDomain} 的外链报表再采集`);
+      if (resume ? !resumableRun() : !matchesDomain(source)) throw Error(`请先打开 ${openedDomain} 的外链报表再采集`);
       if (!shown || shown.id!==source.id || context(shown.url)!==context(source.url)) {
         throw Error('当前报表已切换，请确认后再次采集');
       }
@@ -340,7 +415,9 @@
           if (context(initial.url)!==expected) throw Error('采集页筛选已变化');
           run=await request('start',{url:initial.url,totalPages:initial.totalPages,totalRows:initial.totalRows,pageSize:initial.pageSize});
         }
-        manualScope=!!openedDomain;kind='domain';draft=openedDomain||run.domain;filter={domain:draft};runId='';offset=0;historyOffset=0;through=null;reusableRevision=null;drRevision=null;
+        resetChannels(); onlyReusable=false;
+        manualScope=!!openedDomain;draft=openedDomain||new URL(expected).searchParams.get('q')||run.domain;filter={domain:draft};runId='';offset=0;historyOffset=0;through=null;reusableRevision=null;drRevision=null;
+        recent.remember(draft);
         while (!stopped && run.savedPages<run.totalPages) {
           const page=run.savedPages+1;
           phase=`正在读取第 ${page} 页`;redraw();
@@ -354,13 +431,13 @@
           if (context(snapshot.url)!==expected) throw Error('采集页筛选已变化');
           phase=`正在保存第 ${page} 页`;redraw();
           // 本页记录与断点同一事务提交，成功之后才允许翻页。
-          run=await request('page',{...snapshot,id:run.id,revision:run.revision});
+          run=await request('page',{...snapshot,id:run.id,revision:run.revision,discoverEntries:discover});
           through=null;reusableRevision=null;drRevision=null;await load();
         }
       });
     } catch(e) { if (!stopped) error=e.message; }
     finally {
-      busy=false;runningTab=null;phase='';const problem=error;
+      busy=false;runningTab=null;phase='';const problem=error || run?.entryWarning;
       const pending = load(), id = readId;
       await pending;
       if (id === readId && problem) { error=problem; redraw(); }
@@ -371,7 +448,7 @@
   const status = (r, live = false) => `${r.rowCount} 条 · ${r.savedPages} / ${r.totalPages} 页 · ${live ? (stopped?'正在暂停':'正在采集') : r.state === 'complete' ? '已采完' : '已暂停'}`;
   async function fillDr() {
     if (busy || loading || readError || !shownQuery || !total) return;
-    const query = {...shownQuery.filter, onlyReusable:shownQuery.onlyReusable, through};
+    const query = {...shownQuery.filter, ...shownQuery.channels, ...(analysis?.revision ? {analyze:true,analysisRevision:analysis.revision} : {}), onlyReusable:shownQuery.onlyReusable, through};
     if (shownQuery.runId) query.runId = shownQuery.runId;
     if (query.onlyReusable) query.reusableRevision = reusableRevision;
     const scope = JSON.stringify(query);
@@ -407,14 +484,45 @@
   }
   function fullPageHref() {
     const params = new URLSearchParams();
-    const [key, value] = Object.entries(shownQuery.filter)[0] || [];
-    if (value) { if (key !== 'domain') params.set('kind',key); params.set('q',value); }
+    if (shownQuery.filter.domain) params.set('q',shownQuery.filter.domain);
     if (shownQuery.runId) params.set('run',shownQuery.runId);
     if (shownQuery.onlyReusable) params.set('reusable','1');
+    for (const [name, v] of Object.entries(shownQuery.channels)) params.set(name, v === true ? '1' : v);
     if (shownQuery.firstSeenOrder) params.set('order',shownQuery.firstSeenOrder);
     if (shownQuery.drOrder) params.set('dr',shownQuery.drOrder);
     else if (shownOffset) params.set('page',String(shownOffset/100+1));
     return 'backlinks.html' + (params.size ? '?' + params : '');
+  }
+  function showChannels(disabled) {
+    if (!analysis && !Object.keys(channels).length) return shownQuery && !loading && !busy ? '<small>自动分类不可用，请重启新版服务。</small>' : '';
+    const select = (attr,label,key,counts) => {
+      const values = {...counts};
+      if (channels[key]) values[channels[key]] ??= 0;
+      return '<select data-bl="'+attr+'" aria-label="'+label+'" '+disabled+'><option value="">'+label+'</option>'+
+        Object.entries(values).map(([v,n])=>'<option '+(channels[key]===v?'selected':'')+' value="'+esc(v)+'">'+esc(v)+' · '+n+'</option>').join('')+'</select>';
+    };
+    const a = analysis || {};
+    const note = a.pending ? '正查找 '+a.pending+' 个来源站的入口…' :
+      [a.discovered ? '首页线索 '+a.discovered+' 站' : '',a.failed ? '访问失败 '+a.failed+' 站' : '',a.warning].filter(Boolean).join(' · ');
+    const canFind = (!runId || run?.state === 'complete') && !a.pending && filter.domain && a.available &&
+      !onlyReusable && !Object.keys(channels).length;
+    return `<div class="bl-analysis">
+      <div class="bl-history">${select('channel-category','全部外链类型','channelCategory',a.categoryCounts)}
+      ${select('channel-action','全部复用建议','channelAction',a.actionCounts)}</div>
+      <div class="bl-actions"><label class="bl-reuse-filter"><input type="checkbox" data-bl="auto-reusable" ${channels.autoReusable?'checked':''} ${disabled}>只看建议复用 · ${a.autoCount||0}</label>
+      <label class="bl-reuse-filter"><input type="checkbox" data-bl="only-reusable" ${onlyReusable?'checked':''} ${disabled}>只看手动标记</label>
+      ${Object.keys(channels).length?'<button data-bl="clear-channels" class="bl-source" '+disabled+'>清除分析筛选</button>':''}</div>
+      ${note || canFind ? `<div class="bl-actions"><small role="status">${esc(note)}</small>${canFind?`<button class="bl-source" data-bl="find-entries" ${disabled||readError?'disabled':''} title="联网访问已采完的来源站公开首页，每次最多 ${a.batch} 站">联网补查入口 · 最多 ${Math.min(a.batch,a.available)} 站</button>`:''}</div>`:''}
+    </div>`;
+  }
+  async function findEntries() {
+    if (busy || loading || !filter.domain || readError) return;
+    loading = true; operation = '正在查找入口'; error = ''; redraw();
+    try {
+      const result = await request('find-entries',runId ? {runId} : {domain:filter.domain,through});
+      operation = ''; await load();
+      if (!result.queued) { drMessage = '这次采集暂无可补查的站点。'; redraw(); }
+    } catch (e) { error = e.message; operation = ''; loading = false; redraw(); }
   }
   function markup() {
     const disabled = busy || loading ? 'disabled' : '';
@@ -439,10 +547,10 @@
     const header = `<div class="list ahrefs-list bl-list"><section class="card bl-collection">
       <div class="bl-collection-head"><h2>域名外链</h2>
       <div class="bl-actions">${busy ? `<button class="btn primary" data-bl="stop" ${stopped?'disabled':''}>${stopped?'正在暂停':'暂停'}</button>` :
-        openedDomain && !ready ? '' :
-        `<button class="btn primary" data-bl="start" ${!ready || loading?'disabled':''}>采集</button>
-        ${collectionRun?.state === 'paused' ? `<button class="btn" data-bl="resume" ${resumeCandidate&&!loading?'':'disabled'} title="切回原报表及相同筛选继续">继续采集</button>` : ''}`}
+        openedDomain && !ready ? '' : `<button class="btn primary" data-bl="start" ${!ready || loading?'disabled':''}>采集</button>`}
+        ${!busy && collectionRun?.state === 'paused' ? `<button class="btn" data-bl="resume" ${resumeCandidate&&!loading?'':'disabled'} title="切回原报表及相同筛选继续">继续采集</button>` : ''}
         <button class="btn" data-bl="refresh" ${disabled}>刷新</button></div></div>
+      ${ready ? `<label class="bl-reuse-filter"><input type="checkbox" data-bl="discover" ${discover?'checked':''} ${disabled}>采完后从来源站公开首页查找入口（最多 ${analysis?.batch||80} 站）</label>` : ''}
       ${refused ? `<p role="alert">${busy || operation ? (busy ? '正在采集' : operation) + '，' : ''}未切到 ${esc(refused)}。
         <button type="button" class="btn" data-bl="retry-domain" ${busy||operation?'disabled':''}>重新查看</button></p>` : ''}
       ${openedDomain ? `<p ${uncollected?'data-bl-results role="status"':''}><strong>${esc(openedDomain)}</strong> · ${uncollected ? (busy?'正在采集':loading?'正在查本机记录…':'尚未采集'):'本机历史'}</p>
@@ -455,13 +563,14 @@
         : !reportDomain && !openedDomain ? '<p>打开 Semrush 外链报表开始采集</p>' : ''}
       ${error ? `<p role="alert">${esc(error)}</p>` : ''}
     </section>`;
-    if (uncollected) return header + '</div>';
-    return header + `<section class="card bl-query-card"><form class="bl-query" data-bl="form">
-      <select data-bl="kind" aria-label="外链查询范围" ${disabled}>${Object.entries(kinds).map(([k,v])=>`<option value="${k}" ${kind===k?'selected':''}>${v}</option>`).join('')}</select>
-      <input class="search" data-bl="query" aria-label="查询域名或来源网址" placeholder="${queryHint[kind]}" value="${esc(draft)}" ${disabled}>
+    const search = `<section class="card bl-query-card"><form class="bl-query" data-bl="form">
+      <input class="search" data-bl="query" aria-label="目标域名" placeholder="输入目标域名或片段" autocomplete="off" value="${esc(draft)}" ${disabled}>
       <button class="btn" data-bl="find" type="submit" ${disabled}>查询</button></form>
-      ${targetPicker ? '</section><section class="bl-target-picker" aria-label="已采集目标域名"></section></div>' : `
+      ${recent.markup(disabled || operation, !targetPicker && filter.domain)}`;
+    if (uncollected) return header + search + '</section></div>';
+    return header + search + `${targetPicker ? '</section><section class="bl-target-picker" aria-label="已采集目标域名"></section></div>' : `
       ${filter.domain && runs.length ? `<label class="bl-history">采集记录 <select data-bl="history" aria-label="外链采集记录" ${disabled}><option value="">全部历史（去重）</option>${runs.map(r=>`<option value="${r.id}" ${r.id===runId?'selected':''}>${esc(date(r.createdAt)+' · '+status(r))}</option>`).join('')}</select></label>${historyTotal>100?`<div class="bl-actions"><button class="btn" data-bl="older" ${disabled||historyOffset+100>=historyTotal?'disabled':''}>更早记录</button><button class="btn" data-bl="newer" ${disabled||historyOffset===0?'disabled':''}>较新记录</button><span>${historyOffset+1}–${Math.min(historyOffset+100,historyTotal)} / ${historyTotal}</span></div>`:''}` : ''}
+      ${showChannels(disabled)}
       <div class="bl-result-bar">
         <div class="bl-result-meta"><p data-bl-results role="status">${readError?(shownQuery?'读取失败，保留上次结果':'读取失败，请刷新重试'):loading?'正在读盘…':`${total} 条外链 · ${domainCount} 个目标域名${runId?' · 本次原始记录':' · 历史汇总（去重）'}`}</p>
           <div class="bl-result-notes">
@@ -471,7 +580,7 @@
         </div>
         <div class="bl-actions bl-result-actions">
           ${total ? `<button class="btn" data-bl="fill-dr" title="通过 Ahrefs 补齐当前结果中缺失或过期的来源评分" ${disabled || readError?'disabled':''}>${operation==='正在补齐 DR4'?'查询中…':'补齐 DR4'}</button>` : ''}
-          <label class="bl-reuse-filter"><input type="checkbox" data-bl="only-reusable" ${onlyReusable?'checked':''} ${disabled}>只看可复用</label>
+          ${!analysis && !Object.keys(channels).length ? `<label class="bl-reuse-filter"><input type="checkbox" data-bl="only-reusable" ${onlyReusable?'checked':''} ${disabled}>只看手动标记</label>` : ''}
           <button class="btn" data-bl="export" ${disabled || readError || !total?'disabled':''}>导出 CSV</button>
           ${shownQuery ? `<a class="ext" aria-label="在独立页面打开" href="${esc(fullPageHref())}">独立页</a>` : ''}
         </div>
@@ -482,16 +591,16 @@
         <thead><tr><th scope="col">源页面 URL</th><th scope="col">页面 AS</th>
           ${sortHeader('dr','来源 DR4',shownDrOrder)}${sortHeader('date','首次发现日期（UTC）',shownFirstSeenOrder)}
           <th scope="col">目标 URL</th></tr></thead>
-        <tbody>${rows.map(r=>`<tr><td>${href(r.sourceUrl,r.sourceUrl)}<br><button class="btn bl-reuse" data-bl="reuse" data-url="${esc(r.sourceUrl)}" aria-pressed="${r.reusable}" ${disabled||readError?'disabled':''}>${r.reusable?'可复用':'标为可复用'}</button></td>
-          <td class="num">${r.pageAs??'—'}</td><td><button class="bl-source num" data-bl="site" data-site="${esc(r.sourceSite)}" aria-label="DR4 ${Number.isFinite(r.sourceDr)?r.sourceDr:'暂无'}，查看 ${esc(r.sourceSite)} 的来源外链" title="${r.sourceDrAt ? '评分日期 '+new Date(r.sourceDrAt).toISOString().slice(0,10)+' · ' : ''}查看 ${esc(r.sourceSite)} 的来源外链">${Number.isFinite(r.sourceDr)?r.sourceDr:'—'}</button></td>
+        <tbody>${rows.map(r=>`<tr><td>${href(r.sourceUrl,r.sourceUrl)}${channelHTML(r)}<button class="btn bl-reuse" data-bl="reuse" data-url="${esc(r.sourceUrl)}" aria-pressed="${r.reusable}" ${disabled||readError?'disabled':''}>${r.reusable?'已手动标记 ✓':'手动标记'}</button></td>
+          <td class="num">${r.pageAs??'—'}</td><td class="bl-rating num" title="${r.sourceDrAt ? '评分日期 '+new Date(r.sourceDrAt).toISOString().slice(0,10)+' · ' : ''}${esc(r.sourceSite)}"><span>${Number.isFinite(r.sourceDr)?r.sourceDr:'—'}</span></td>
           <td>${esc(r.firstSeenDate||r.firstSeenText||'—')}</td><td>${href(r.targetUrl,r.targetUrl)}</td></tr>`).join('')}</tbody>
-      </table></div>` : loading || readError ? '' : historyTotal && openedDomain && !onlyReusable && !runId ? '<section class="card"><p>已有采集记录，当前没有可展示的外链。</p></section>' : '<section class="card"><p>没有匹配的本地记录。先采集，或换一个查询范围。</p></section>'}</div>`}`;
+      </table></div>` : loading || readError ? '' : (onlyReusable || Object.keys(channels).length) ? '<section class="card"><p>没有同时满足这些筛选条件的外链。</p></section>' : historyTotal && openedDomain && !onlyReusable && !runId ? '<section class="card"><p>已有采集记录，当前没有可展示的外链。</p></section>' : '<section class="card"><p>没有匹配的本地记录。请先采集，或换一个目标域名。</p></section>'}</div>`}`;
   }
   async function exportCsv() {
     if (busy || loading || readError) return;
     const selected = {...filter,...(runId?{runId}:{})};
     operation = '正在导出';
-    const ordering = {...(firstSeenOrder?{firstSeenOrder}:{}), ...(drOrder?{drOrder}:{}), onlyReusable};
+    const ordering = {...options(),...(analysis?.revision?{analysisRevision:analysis.revision}:{}),...(firstSeenOrder?{firstSeenOrder}:{}), ...(drOrder?{drOrder}:{}), onlyReusable};
     loading = true; error = ''; redraw();
     try {
       const chunks = ['\uFEFF'+columns.map(([,label])=>label).join(',')+'\r\n'];
@@ -500,17 +609,18 @@
       do {
         const result = await request('rows',{...selected,...ordering,...(markerRevision?{reusableRevision:markerRevision}:{}),...(ratingRevision?{drRevision:ratingRevision}:{}),offset:start,limit:500,...(snapshotThrough==null?{}:{through:snapshotThrough})});
         const revision = verifyDrRevision(result, {drOrder, drRevision:ratingRevision});
+        if (result.analysis?.revision !== analysis?.revision) throw Error('外链分析已更新，请刷新后重新导出');
         ratingRevision ??= revision;
         expected ??= result.total;markerRevision ??= result.reusableRevision;
         if (result.total !== expected || (!result.items.length && start < expected)) throw Error('导出范围发生变化，请重试');
-        chunks.push(...result.items.map(row=>columns.map(([key])=>csvCell(key==='reusable'?(row[key]?1:0):row[key])).join(',')+'\r\n'));
+        chunks.push(...result.items.map(row=>columns.map(([key])=>csvCell(csvValue(row,key))).join(',')+'\r\n'));
         start += result.items.length;
       } while(start < expected);
       const url = URL.createObjectURL(new Blob(chunks,{type:'text/csv;charset=utf-8'}));
       const a = document.createElement('a'); a.href=url; a.download=csvFileName(Object.values(selected)[0]||'全部');
       a.click(); setTimeout(()=>URL.revokeObjectURL(url),60000);
     } catch(e) { error = e.message; }
-    finally { operation = ''; loading = false; redraw(); }
+    finally { operation = ''; loading = false; redraw(); waitForEntries(); }
   }
   view.addEventListener('click', ev => {
     const el = ev.target.closest('[data-bl]'); if (!el || el.disabled) return;
@@ -532,6 +642,8 @@
       redraw();
     }
     if (act === 'refresh') onContext(true).catch(e=>{error=e.message;redraw();});
+    if (act === 'find-entries') findEntries();
+    if (act === 'clear-channels' && !busy && !loading) {channels={};offset=0;load();}
     if (act === 'fill-dr') fillDr();
     if (act === 'export') exportCsv();
     if (act === 'reuse') markReusable(el);
@@ -545,30 +657,43 @@
       runId='';through=null;reusableRevision=null;drRevision=null;offset=0;
       load();
     }
-    if (act === 'site' && !busy && !loading) { openedDomain=refused='';kind='sourceSite';draft=el.dataset.site;applyScope({sourceSite:draft}); }
-    if ((act === 'prev' || act === 'next') && !busy && !loading) { offset=shownOffset+(act==='next'?100:-100);load(); }
+    if (act === 'recent' && !busy && !loading && !operation) { openDomain(el.dataset.domain); onContext(); }
+    if (act === 'clear-recent') recent.clear();
+    if ((act === 'prev' || act === 'next') && !busy && !loading) { offset=shownOffset+(act==='next'?100:-100);load(null,analysis?.revision); }
   });
   view.addEventListener('input', ev => { if (ev.target.dataset.bl === 'query') draft = ev.target.value; });
   view.addEventListener('change', ev => {
-    if (ev.target.dataset.bl === 'only-reusable') { onlyReusable=ev.target.checked;offset=0;through=null;reusableRevision=null;drRevision=null;load(); }
-    if (ev.target.dataset.bl === 'kind') {
-      kind = ev.target.value;
-      ev.target.form.querySelector('[data-bl="query"]').placeholder = queryHint[kind];
+    const key = {'auto-reusable':'autoReusable','channel-category':'channelCategory','channel-action':'channelAction'}[ev.target.dataset.bl];
+    if (key && !busy && !loading) {
+      const value = key === 'autoReusable' ? ev.target.checked : ev.target.value;
+      if (value) channels[key]=value;
+      else delete channels[key];
+      offset=0;load();
     }
+    if (ev.target.dataset.bl === 'discover') {
+      discover=ev.target.checked;localStorage.setItem('bl-public-entries',discover?'on':'off');
+    }
+    if (ev.target.dataset.bl === 'only-reusable') { onlyReusable=ev.target.checked;offset=0;through=null;reusableRevision=null;drRevision=null;load(); }
     if (ev.target.dataset.bl === 'history') { runId=ev.target.value;offset=0;through=null;reusableRevision=null;drRevision=null;load(); }
   });
   view.addEventListener('submit', ev => {
     if (ev.target.dataset.bl !== 'form') return;
     ev.preventDefault(); if(busy||loading) return;
     const q = draft.trim();
+    const domain = targetHost(q);
+    if (domain) return selectTarget(domain);
     openedDomain = refused = '';
-    if (kind === 'domain') lookupTargets(q, ev.target.contains(document.activeElement));
-    else applyScope(q ? {[kind]:q} : {});
+    lookupTargets(q, ev.target.contains(document.activeElement));
   });
   window.SemBacklinksPanel = {
     render() {
       view.innerHTML = markup();
-      if (targetPicker) renderTargetChoices(view.querySelector('.bl-target-picker'), targetPicker, selectTarget);
+      watchReport();
+      if (targetPicker) {
+        const picker = view.querySelector('.bl-target-picker');
+        renderTargetChoices(picker, targetPicker, selectTarget);
+        if (targetPicker.items?.length) window.CompetitorPanel?.bindBatch(picker.querySelector('p'), '外链 · 目标域名', targetPicker.items);
+      }
     },
     onContext, openDomain, cancelHandoff,
   };

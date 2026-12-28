@@ -10,6 +10,28 @@ EXT = ROOT / 'extension'
 
 
 class SourceTests(unittest.TestCase):
+    def test_bundled_word_classifier_matches_extension(self):
+        # 网页脚本必须能在还未重启的旧版服务白名单上直接加载。
+        expected = ''.join((EXT / name).read_text() for name in
+                           ('word-signals.js', 'word-creative.js', 'word-volumes.js', 'word-focus.js', 'word-volume-import.js', 'word-focus-ui.js'))
+        web = (ROOT / 'service/web/words.js').read_text()
+        self.assertEqual(web.split('// END word-signals.js\n', 1)[0], expected,
+                         '修改趋势算法后运行 python3 -B test/bundle_word_signals.py')
+
+    def test_monthly_volume_original_keywords_only(self):
+        keys = {w['kw'].strip().lower() for w in json.loads((EXT / 'seed/webcafe.json').read_text())['items']}
+        text = (EXT / 'word-volumes.js').read_text().strip()
+        data = json.loads(text.removeprefix('globalThis.WordVolumes = ').removesuffix(';'))
+        self.assertEqual(set(data), {'source', 'market', 'at', 'period', 'rows'})
+        self.assertEqual((data['source'], data['market']), ('Google Ads', '美国英语'))
+        self.assertRegex(data['period'], r'^\d{4}-\d{2} 至 \d{4}-\d{2}$')
+        self.assertTrue(data['rows'])
+        self.assertEqual(len(data['rows']), len(dict(data['rows'])))
+        for keyword, n in data['rows']:
+            self.assertIn(keyword, keys)
+            self.assertIs(type(n), int)
+            self.assertGreaterEqual(n, 0)
+
     def test_hosted_snapshot_schema(self):
         hosted = json.loads((EXT / 'seed/hosted.json').read_text())
         self.assertIsInstance(hosted, dict)
@@ -91,6 +113,13 @@ class SourceTests(unittest.TestCase):
         words._validate(wc)
         for row in wc['items']:
             self.assertFalse(set(row) - {'kw','slug','gpts','desc','groups','tags','verdict','dir','fieldAt','sourceAt'})
+        identities = {r['kw']: r['slug'] for r in wc['items']}
+        signals = json.loads((EXT / 'seed/word-signals.json').read_text())
+        self.assertTrue(signals)
+        self.assertEqual(len(signals), len(set(r[0] for r in signals)))
+        for kw, slug, signal in signals:
+            self.assertEqual(identities[kw],slug)
+            words._validate_signal(signal)
         refs = json.loads((EXT / 'seed/stripe-ref.json').read_text())
         self.assertEqual(set(refs), {'items','at','total'})
         self.assertTrue(refs['items'])

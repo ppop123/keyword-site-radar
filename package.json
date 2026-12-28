@@ -4,7 +4,7 @@
   "license": "MIT",
   "description": "本机源码版的离线开发测试，使用插件无需安装 Node.js。",
   "scripts": {
-    "test": "python3 -B -m unittest discover -s service && python3 -B -m unittest discover -s test && node --test test/competitor-import.cjs && node test/competitor-sync.cjs && node test/competitor-ahrefs.cjs && node test/readiness-check.cjs && node test/words-web-check.cjs && node test/extension-check.cjs"
+    "test": "python3 -B -m unittest discover -s service && python3 -B -m unittest discover -s test && node --test test/competitor-import.cjs test/word-signals.cjs test/word-creative.cjs test/word-focus.cjs test/word-volume-import.cjs && node test/backlink-shared.cjs && node test/backlink-panel.cjs && node test/backlink-detail.cjs && node test/backlink-history.cjs && node test/competitor-sync.cjs && node test/competitor-quick.cjs && node test/competitor-ahrefs.cjs && node test/readiness-check.cjs && node test/words-web-check.cjs && node test/word-panel.cjs && node test/name-history.cjs && node test/extension-check.cjs"
   },
   "devDependencies": {
     "playwright": "1.65.1"

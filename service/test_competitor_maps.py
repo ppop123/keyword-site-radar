@@ -20,6 +20,13 @@ DAY = date.today()
 
 
 class CompetitorMapsTests(unittest.TestCase):
+    def test_www_tenant_is_not_a_platform_page(self):
+        urls = dict.fromkeys(['https://www.pages.dev/one', 'https://other.pages.dev/one',
+                              'https://www.app.pages.dev/one', 'https://www.example.com/one'])
+        self.assertFalse(sitemap.site_pages(urls, 'pages.dev'))
+        for name in ['www.pages.dev', 'app.pages.dev', 'example.com']:
+            self.assertEqual(len(sitemap.site_pages(urls, name)),1)
+
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)

@@ -139,6 +139,14 @@ class AhrefsDrTest(unittest.TestCase):
             self.assertEqual(req.full_url,'https://api.ahrefs.com/v3/public/domain-rating-free')
             self.assertEqual(json.loads(req.data),{'targets':domains,'version':'dr4'})
             self.assertEqual(req.get_header('Authorization'),'Bearer test-key')
+            reply.read.return_value = json.dumps({'domain_rating':{'targets':[
+                {'target':'www.pages.dev','domain_rating':8},
+                {'target':'www.rival.com','domain_rating':24},
+                {'target':'zero.net','domain_rating':0},
+                {'target':'www.zero.net','domain_rating':90},
+                {'target':'blog.other.org','domain_rating':53}]}}).encode()
+            self.assertEqual(ahrefs_dr.fetch(['pages.dev','rival.com','zero.net','other.org'],'test-key'),
+                             {'rival.com':24, 'zero.net':0})
             reply.read.return_value = b'{}'
             with self.assertRaisesRegex(ValueError, 'Ahrefs'):
                 ahrefs_dr.fetch(domains,'test-key')

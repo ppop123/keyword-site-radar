@@ -16,6 +16,7 @@ import competitor_profile
 import competitor_clues
 import apiconfig
 import sem_backlinks
+from site_domains import without_www
 
 
 def text(x, size):
@@ -99,7 +100,7 @@ def discovery_terms(project):
     return list(dict.fromkeys(page + project['seeds'] + project.get('onlineTerms',[])))
 
 
-def compare(data):
+def compare(data,*,only_project=None):
     by_market=defaultdict(lambda:defaultdict(dict))
     for item in data['traffic'].values():
         key=(item['country'],item['domain'])
@@ -124,6 +125,8 @@ def compare(data):
                 merged[kw]=hit
     result=[]
     for project,p in data['projects'].items():
+        if only_project is not None and project!=only_project:
+            continue
         matches=defaultdict(dict)
         seeds=set(discovery_terms(p))
         # 分开导入双方报表时保留最近可比较的一对。新一期双方都齐了就不用旧词补数。
@@ -221,6 +224,17 @@ class Store:
 
     def ingest(self,data,body,batch=''):
         today=dt.date.today().isoformat()
+        # 只在收到同一范围的新报表时替换旧别名，保留来源、日期或子域不同的快照。
+        aliases=defaultdict(list)
+        for old_key,old in data['reports'].items():
+            raw=old.get('target')
+            if old['batch']!=batch or not raw:
+                continue
+            # 旧版可能把 www.pages.dev 放在 pages.dev 的位置。以保留下来的站点归属为准。
+            site=old['domain']
+            normalized=site if site=='www.'+raw else without_www(raw)
+            if normalized!=raw:
+                aliases[(site,normalized,old['source'],old['country'],old['date'])].append(old_key)
         def index(entry):
             s=text(entry['source'],70)
             if not s:
@@ -248,15 +262,23 @@ class Store:
                     data['known'].append(uid)
             if not rows:
                 continue
-            target=sem_backlinks.host(r['domain']).removeprefix('www.')
+            target=without_www(sem_backlinks.host(r['domain']))
+            for old_key in aliases.pop((d,target,source,country,day),()):
+                data['reports'].pop(old_key)
             key=json.dumps([batch,target,source,country,day])
+            # 平台与租户并存时保护旧租户。位置腾出后，重导平台也只留一份报表。
+            alternate=json.dumps([batch,target,source,country,day,d])
+            if data['reports'].get(key,{}).get('domain',d)!=d:
+                key=alternate
+            else:
+                data['reports'].pop(alternate,None)
             # 早期试用报表只存注册域。仅同日、全部页面明确属于重导子域时替换旧快照。
             if target!=d and not batch:
                 for suffix in ([day],[]):
                     old_key=json.dumps([batch,d,source,country,*suffix])
                     old=data['reports'].get(old_key)
                     if (old and 'target' not in old and old['date']==day and old['rows'] and
-                            all(url and sem_backlinks.host(url).removeprefix('www.')==target
+                            all(url and without_www(sem_backlinks.host(url))==target
                                 for _,url in old['rows'].values())):
                         data['reports'].pop(old_key)
             data['reports'][key]=dict(batch=batch,domain=d,target=target,source=source,country=country,date=day,rows=rows)
@@ -322,6 +344,45 @@ class Store:
             self.save(data)
             return receipt
 
+    def _track_many(self,data,body):
+        projects=data['projects']
+        project=self.key(body.get('project'))
+        if project not in projects:
+            raise ValueError('站点不存在')
+        domains=body.get('domains')
+        group=body.get('group')
+        if not isinstance(domains,list) or not domains or group not in ('direct','growth'):
+            raise ValueError('请选择对标站分组并提供域名列表')
+        links=projects[project]['links']
+        # 自动推荐可能尚未落盘。按当前报表保留待确认的分组和来源。
+        rows=compare(data,only_project=project)[0]['rows']
+        existing={row['d']:row for row in rows}
+        result=dict(ok=True,added=0,first='',duplicate=0,own=0,tracked=0,ignored=0,invalid=0)
+        seen=set()
+        for raw in domains:
+            try:
+                d=self.key(raw)
+            except ValueError:
+                result['invalid']+=1
+                continue
+            if d in seen:
+                result['duplicate']+=1
+                continue
+            seen.add(d)
+            if d in projects:
+                result['own']+=1
+                continue
+            row=existing.get(d,{})
+            if row.get('status') in ('tracked','ignored'):
+                result[row['status']]+=1
+                continue
+            links[d]=dict(status='tracked',group=row.get('group',group),manual=row.get('manual',True))
+            result['first']=result['first'] or d
+            result['added']+=1
+        if result['added']:
+            self.save(data)
+        return result
+
     def action(self,op,body):
         if op=='discover':
             return self.discover(body)
@@ -342,6 +403,8 @@ class Store:
         with self.lock:
             data=self.read()
             projects=data['projects']
+            if op=='track-many':
+                return self._track_many(data,body)
             if op=='state':
                 sites=compare(data)
                 targets={r['d'] for s in sites for r in s['rows'] if r['status']=='tracked'}

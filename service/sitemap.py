@@ -14,6 +14,7 @@ from http.client import HTTPConnection, HTTPException
 from io import BytesIO
 from itertools import zip_longest
 from urllib.parse import quote, urljoin, urlsplit
+from site_domains import same_site
 
 MAX_BYTES = 50 * 1024 * 1024  # 单个文件（压缩前、解压后都算）最多 50MB，同 sitemap 协议的上限；文件来自第三方
 UA = ("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
@@ -262,6 +263,21 @@ def collect(domain, *, root=None, max_files=300, max_urls=200_000, timeout=20, d
         if result["truncated"] and len(result["urls"]) >= max_urls:
             break  # 网址读满了：剩下的文件不再下载
     return result
+
+
+def site_pages(urls, domain):
+    """只把本站页面算入快照，保留实际的 URL 和更新时间。"""
+    def belongs(url):
+        try:
+            parts = urlsplit(url)
+            host = (parts.hostname or '').rstrip('.')
+            return (parts.scheme in ("http", "https") and parts.username is None
+                    and parts.port in (None, 443 if parts.scheme == "https" else 80)
+                    and "\\" not in url and not any(c.isspace() for c in url)
+                    and (host == domain or (host.endswith("." + domain) and same_site(host, domain))))
+        except ValueError:
+            return False
+    return {u:m for u,m in urls.items() if belongs(u)}
 
 
 def diff(prev, cur) -> dict:
